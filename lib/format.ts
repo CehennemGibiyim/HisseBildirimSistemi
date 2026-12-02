@@ -59,6 +59,18 @@ export function timeAgo(timestamp: number): string {
   return `${days} gün önce`;
 }
 
+/** Tarama turu 2 dakikada bir döner; kalıcılık serisi bu süreye çevrilir. */
+export const STREAK_TURN_MINUTES = 2;
+
+/** Kaç turdur eşik üstünde olduğunu okunur süreye çevirir: "son 10 dk", "son 1 sa 20 dk". */
+export function streakLabel(streak: number): string {
+  const minutes = Math.max(0, Math.round(streak)) * STREAK_TURN_MINUTES;
+  if (minutes < 60) return `son ${minutes} dk`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `son ${hours} sa ${rest} dk` : `son ${hours} sa`;
+}
+
 export function pctClass(value: number): string {
   if (value > 0) return "is-up";
   if (value < 0) return "is-down";

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import RangeBar from "./RangeBar";
 import PortfolioPanel from "./PortfolioPanel";
-import { fmtPct, fmtPrice, pctClass } from "@/lib/format";
+import { fmtPct, fmtPrice, pctClass, streakLabel } from "@/lib/format";
 import type { ScanQuote, Signal } from "@/lib/types";
 import { useWatchlist } from "@/lib/watchlist";
 
@@ -80,7 +80,7 @@ export default function MoversTable({ quotes, signals, totalScanned, selected, o
                   <span className="mover__sym">
                     {quote.symbol}
                     {flagged.has(quote.symbol) && <span className="mover__flag" title="Eşik üstü sinyal" />}
-                    {(quote.streak ?? 0) >= 2 && <span className="streak">{quote.streak} tur</span>}
+                    {(quote.streak ?? 0) >= 2 && <span className="streak">{streakLabel(quote.streak ?? 0)}</span>}
                     <button
                       type="button"
                       className={`mover__star${has(quote.symbol) ? " is-on" : ""}`}

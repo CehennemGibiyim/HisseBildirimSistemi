@@ -1,7 +1,7 @@
 "use client";
 
 import RangeBar from "./RangeBar";
-import { fmtPct, fmtPrice, timeAgo } from "@/lib/format";
+import { fmtPct, fmtPrice, streakLabel, timeAgo } from "@/lib/format";
 import { MODE_LABELS, TRIGGER_LABELS } from "@/lib/signals";
 import type { BaselineMode, Signal } from "@/lib/types";
 
@@ -53,7 +53,7 @@ function SignalCard({
         <span>{fmtPrice(signal.price)}</span>
         <span className="signal__dot" />
         <span className="signal__age">{timeAgo(signal.detectedAt)}</span>
-        {signal.streak >= 2 && <span className="streak">{signal.streak} tur</span>}
+        {signal.streak >= 2 && <span className="streak">{streakLabel(signal.streak)}</span>}
       </div>
 
       <div className="signal__strength">
