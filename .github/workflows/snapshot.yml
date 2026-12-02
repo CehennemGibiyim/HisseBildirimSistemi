@@ -48,6 +48,11 @@ jobs:
           for ((i = 1; i <= ITERATIONS; i++)); do
             started=$(date +%s)
             echo "::group::Tur $i / $ITERATIONS"
+            # Kalıcılık (streak) için önceki turun anlık görüntüsünü ver.
+            if [ -f "$DATA_DIR/market.json" ]; then
+              cp "$DATA_DIR/market.json" "$GITHUB_WORKSPACE/public/data/prev.json"
+            fi
+
             if (cd "$GITHUB_WORKSPACE" && node scripts/snapshot.mjs); then
               cp "$GITHUB_WORKSPACE/public/data/market.json" market.json
               git add market.json
