@@ -1,7 +1,7 @@
 "use client";
 
 import PriceChart, { type ChartRange } from "./PriceChart";
-import { fmtMarketCap, fmtPct, fmtPrice, fmtSigned, fmtVolume, pctClass, timeAgo } from "@/lib/format";
+import { fmtMarketCap, fmtPct, fmtPrice, fmtSigned, fmtVolume, pctClass, streakLabel, timeAgo } from "@/lib/format";
 import type { ScanQuote, Signal } from "@/lib/types";
 import { useWatchlist } from "@/lib/watchlist";
 
@@ -115,7 +115,7 @@ export default function HeroPanel({
           ) : null}
           {(signal?.streak ?? 0) >= 2 ? (
             <span className="extra-metric">
-              Kalıcılık <strong>{signal?.streak} tur</strong>
+              Kalıcılık <strong>{streakLabel(signal?.streak ?? 0)}</strong>
             </span>
           ) : null}
         </div>
