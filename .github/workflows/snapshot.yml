@@ -55,6 +55,7 @@ jobs:
             started=$(date +%s)
             echo "::group::Tur $i / $ITERATIONS"
             # Kalıcılık (streak) hesabı için önceki turun anlık görüntüsünü ver.
+            mkdir -p "$GITHUB_WORKSPACE/public/data"
             if [ -f "$DATA_DIR/market.json" ]; then
               cp "$DATA_DIR/market.json" "$GITHUB_WORKSPACE/public/data/prev.json"
             fi
