@@ -39,6 +39,7 @@ jobs:
       # Canlı akışa ulaşılamazsa gösterilen yedek dosya, yayın anındaki tarama olsun.
       - name: Son tarama verisini yedek olarak al
         run: |
+          mkdir -p public/data
           curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/market.json" \
             -o public/data/market.json \
             || echo "Veri dalı okunamadı, depodaki yedek kullanılacak"
