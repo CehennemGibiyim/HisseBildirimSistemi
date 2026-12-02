@@ -284,6 +284,14 @@
   }
 }
 
+@media (max-width: 400px) {
+  /* Dar ekranda uzun kalıcılık etiketi satırı sıkıştırmasın. */
+  .streak {
+    padding: 1px 4px;
+    letter-spacing: 0;
+  }
+}
+
 /* --------------------------- tablo etkileşimi --------------------------- */
 
 .movers__tools {
