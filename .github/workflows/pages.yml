@@ -36,6 +36,13 @@ jobs:
       - name: PWA ikonlarını üret
         run: node scripts/gen-icons.mjs
 
+      # Canlı akışa ulaşılamazsa gösterilen yedek dosya, yayın anındaki tarama olsun.
+      - name: Son tarama verisini yedek olarak al
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/market.json" \
+            -o public/data/market.json \
+            || echo "Veri dalı okunamadı, depodaki yedek kullanılacak"
+
       - name: Statik siteyi derle
         env:
           BASE_PATH: /HisseBildirimSistemi
