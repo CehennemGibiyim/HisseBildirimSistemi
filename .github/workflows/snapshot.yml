@@ -41,14 +41,20 @@ jobs:
           mkdir -p "$DATA_DIR"
           git init -q "$DATA_DIR"
           cd "$DATA_DIR"
-          git checkout -q -b data
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Serilerin koşular arasında sürmesi için son anlık görüntüyü devral.
+          if git fetch -q --depth=1 "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data; then
+            git checkout -q -B data FETCH_HEAD
+          else
+            echo "Veri dalı henüz yok, sıfırdan başlanıyor"
+            git checkout -q -b data
+          fi
 
           for ((i = 1; i <= ITERATIONS; i++)); do
             started=$(date +%s)
             echo "::group::Tur $i / $ITERATIONS"
-            # Kalıcılık (streak) için önceki turun anlık görüntüsünü ver.
+            # Kalıcılık (streak) hesabı için önceki turun anlık görüntüsünü ver.
             if [ -f "$DATA_DIR/market.json" ]; then
               cp "$DATA_DIR/market.json" "$GITHUB_WORKSPACE/public/data/prev.json"
             fi
