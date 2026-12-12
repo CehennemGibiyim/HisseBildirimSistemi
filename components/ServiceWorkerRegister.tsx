@@ -10,7 +10,9 @@ export default function ServiceWorkerRegister() {
     const base = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
     const register = () => {
       void navigator.serviceWorker
-        .register(`${base}/sw.js`, { scope: `${base}/` })
+        .register(`${base}/sw.js`, { scope: `${base}/`, updateViaCache: "none" })
+        // Tarayıcı önbelleğindeki eski sw.js kullanılmasın: her açılışta dosya ağdan denetlenir.
+        .then((registration) => registration.update())
         .catch(() => {
           /* desteklenmiyorsa sessizce geç */
         });
