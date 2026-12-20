@@ -11,24 +11,31 @@ interface Props {
   onStatusChange?: (offline: boolean) => void;
 }
 
-const PROBE_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/main/README.md";
+/** Verinin geldiği iki kaynak: biri engelli olsa da diğeri erişilebilir olabilir. */
+const PROBE_URLS = [
+  "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/main/README.md",
+  "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@main/README.md",
+];
 const PROBE_TIMEOUT_MS = 4000;
 const OFFLINE_RETRY_MS = 5000;
 const ONLINE_CHECK_MS = 30_000;
 
-/** Dış ağa küçük bir istek atar; yanıt gelmezse bağlantı yok sayılır. */
+/** Kaynaklardan biri yanıt verirse bağlantı var sayılır; hepsi düşerse çevrimdışı. */
 async function reachable(): Promise<boolean> {
-  try {
-    await fetch(PROBE_URL, {
-      method: "HEAD",
-      mode: "no-cors",
-      cache: "no-store",
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
-    return true;
-  } catch {
-    return false;
+  for (const url of PROBE_URLS) {
+    try {
+      await fetch(url, {
+        method: "HEAD",
+        mode: "no-cors",
+        cache: "no-store",
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
+      return true;
+    } catch {
+      /* sıradaki kaynağı dene */
+    }
   }
+  return false;
 }
 
 /** Ağ kesilince sayfanın üstünde kısa bir not ve anlık görüntünün yaşını gösterir; ağ gelince kalkar. */

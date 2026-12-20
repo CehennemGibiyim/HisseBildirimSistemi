@@ -133,15 +133,20 @@ function saveLocalSnapshot(snapshot: Snapshot): void {
 
 /**
  * Sıra: GitHub'daki canlı anlık görüntü, onun aynası, depoyla gelen yedek dosya,
- * cihazda saklanan son anlık görüntü. Son ikisinden en tazesi seçilir.
+ * cihazda saklanan son anlık görüntü. Hangisi daha tazeyse o gösterilir;
+ * ağdan gelen veri cihazdaki kayıttan eskiyse daha eski veri gösterilmez.
  */
 export async function loadSnapshot(): Promise<{ snapshot: Snapshot; source: SnapshotSource } | null> {
   const bucket = Math.floor(Date.now() / REFRESH_BUCKET);
   const live = (await request(`${RAW_URL}?t=${bucket}`)) ?? (await request(`${MIRROR_URL}?t=${bucket}`));
-  if (live) {
-    saveLocalSnapshot(live);
-    return { snapshot: live, source: "live" };
+  if (live) saveLocalSnapshot(live);
+  const stored = readLocalSnapshot();
+
+  // Ağdan gelen veri cihazdaki kayıttan eskiyse (ör. ayna gecikmeli) daha eskiyi gösterme.
+  if (live && stored && stored.fetchedAt > live.fetchedAt) {
+    return { snapshot: stored, source: "cached" };
   }
+  if (live) return { snapshot: live, source: "live" };
 
   const bundled = await request(`${BUNDLED_URL}?t=${bucket}`);
   if (bundled) saveLocalSnapshot(bundled);
