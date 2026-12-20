@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { timeAgo } from "@/lib/format";
 
 interface Props {
   lastUpdated: number | null;
+  /** Bağlantı geri geldiğinde bir kez çağrılır; verileri hemen tazelemek için. */
+  onReconnect?: () => void | Promise<void>;
 }
 
 const PROBE_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/main/README.md";
@@ -28,24 +30,41 @@ async function reachable(): Promise<boolean> {
 }
 
 /** Ağ kesilince sayfanın üstünde kısa bir not ve anlık görüntünün yaşını gösterir; ağ gelince kalkar. */
-export default function OfflineNotice({ lastUpdated }: Props) {
+export default function OfflineNotice({ lastUpdated, onReconnect }: Props) {
   const [offline, setOffline] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const offlineRef = useRef(false);
+  const reconnectRef = useRef(onReconnect);
+  reconnectRef.current = onReconnect;
+
+  const markOffline = useCallback(() => {
+    offlineRef.current = true;
+    setOffline(true);
+  }, []);
 
   const check = useCallback(async () => {
     // Tarayıcı ağın olmadığını söylüyorsa denemeye gerek yok.
     if (navigator.onLine === false) {
-      setOffline(true);
+      markOffline();
       return;
     }
     const ok = await reachable();
-    setOffline(!ok);
-  }, []);
+    if (!ok) {
+      markOffline();
+      return;
+    }
+    if (offlineRef.current) {
+      offlineRef.current = false;
+      setOffline(false);
+      // Ağ geri geldi: verileri 2 dakikalık turu beklemeden yenile.
+      void reconnectRef.current?.();
+    }
+  }, [markOffline]);
 
   useEffect(() => {
     void check();
 
-    const onOffline = () => setOffline(true);
+    const onOffline = () => markOffline();
     const onOnline = () => void check();
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
@@ -59,7 +78,7 @@ export default function OfflineNotice({ lastUpdated }: Props) {
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [check]);
+  }, [check, markOffline]);
 
   // Çevrimdışıyken sık, çevrimiçiyken seyrek denetle.
   useEffect(() => {
