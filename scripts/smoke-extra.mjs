@@ -1,7 +1,9 @@
 /**
  * Duman testi ek kontrolleri: ayna (jsDelivr) yedeği ve seans tatili / erken kapanış.
- * smoke-test.mjs içinden çağrılır; aynı `check` işlevini kullanır.
+ * smoke-test.mjs içinden çağrılabilir; `node scripts/smoke-extra.mjs` ile tek başına da çalışır.
  */
+import { pathToFileURL } from "node:url";
+import { chromium } from "playwright";
 import { validateSnapshot } from "./validate-data.mjs";
 
 const RAW_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
@@ -66,9 +68,9 @@ export async function runExtraChecks(browser, { url, check }) {
      sunucu saatini veri zamanından senkronlatırız; etiket ve geri sayım doğru olmalı. */
   console.log("\n5) Tatil ve erken kapanış (sunucu saati taklidi)");
   try {
-    const baseRres = await fetch(`${RAW_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
-    const baseData = await baseRres.json();
-    if (!baseRres.ok || validateSnapshot(baseData).length) throw new Error("gerçek veri alınamadı/geçersiz");
+    const baseRes = await fetch(`${RAW_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
+    const baseData = await baseRes.json();
+    if (!baseRes.ok || validateSnapshot(baseData).length) throw new Error("gerçek veri alınamadı/geçersiz");
 
     const cases = [
       { name: "Şükran Günü 2026 (tatil)", iso: "2026-11-26T16:00:00Z", label: "Resmî tatil", open: false, next: "Açılışa 22 sa 30 dk" },
@@ -136,5 +138,35 @@ export async function runExtraChecks(browser, { url, check }) {
     }
   } catch (error) {
     check("tatil ve erken kapanış kontrolleri", false, String(error?.message ?? error));
+  }
+}
+
+/* Doğrudan çalıştırılırsa (node scripts/smoke-extra.mjs) kendi tarayıcısını açar. */
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const BASE = process.env.BASE_URL ?? "https://cehennemgibiyim.github.io/HisseBildirimSistemi/";
+  const bust = `smoke=${Date.now()}`;
+  const url = () => `${BASE}${BASE.includes("?") ? "&" : "?"}${bust}`;
+  const passes = [];
+  const failures = [];
+  const check = (name, ok, detail = "") => {
+    const line = `${name}${detail ? ` — ${detail}` : ""}`;
+    if (ok) {
+      passes.push(line);
+      console.log(`  OK   ${line}`);
+    } else {
+      failures.push(line);
+      console.log(`  FAIL ${line}`);
+    }
+  };
+  const browser = await chromium.launch();
+  try {
+    await runExtraChecks(browser, { url, check });
+  } finally {
+    await browser.close();
+  }
+  console.log(`\nEk duman kontrolleri sonucu: ${passes.length} geçti, ${failures.length} başarısız`);
+  if (failures.length) {
+    console.error(`Başarısız kontroller:\n- ${failures.join("\n- ")}`);
+    process.exit(1);
   }
 }
