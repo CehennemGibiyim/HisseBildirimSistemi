@@ -3,6 +3,7 @@
 import { fmtClock, timeAgo } from "@/lib/format";
 import { MODE_LABELS } from "@/lib/signals";
 import type { BaselineMode } from "@/lib/types";
+import { useMarketSession } from "@/lib/useMarketSession";
 
 interface Props {
   threshold: number;
@@ -46,6 +47,11 @@ export default function TopBar({
   countdown,
   onScan,
 }: Props) {
+  // Seans etiketi veri yüklemesini beklemeden her dakika güncellenir.
+  const live = useMarketSession(hasMarket);
+  const openNow = live?.isOpen ?? sessionOpen;
+  const labelNow = live?.label ?? sessionLabel;
+
   return (
     <header className="topbar">
       <div className="brand">
@@ -66,9 +72,9 @@ export default function TopBar({
       </div>
 
       <div className="topbar__status">
-        <span className={`session ${sessionOpen ? "session--open" : "session--closed"}`}>
+        <span className={`session ${openNow ? "session--open" : "session--closed"}`}>
           <i className="session__dot" />
-          {sessionLabel}
+          {labelNow}
         </span>
         {mounted && lastUpdated ? <span className="topbar__age">veri {timeAgo(lastUpdated)}</span> : null}
         <span className="topbar__clock">
