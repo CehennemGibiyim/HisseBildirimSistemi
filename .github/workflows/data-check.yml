@@ -3,7 +3,8 @@ name: Veri dalı kontrolü
 # Veri dalında iş akışı dosyası olmadığı için `push: branches: [data]` tetiklenmez.
 # Bu yüzden veri güncellemesinin kendisi (scripts/snapshot.mjs) her turda şemayı
 # doğrular; bu iş akışı ise canlı veriyi 10 dakikada bir şemaya karşı denetler ve
-# saatlik zamanlanmış çalışmada tarayıcılı duman testini canlı siteye karşı koşar.
+# tarayıcılı duman testini canlı siteye karşı koşar: saatlik zamanlama (25 * * * *)
+# ve tarama işinin tetiklemesi (ilk tur + her 30 turda bir, ~saatlik).
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -50,4 +51,6 @@ jobs:
       - name: Duman testini çalıştır
         env:
           BASE_URL: https://cehennemgibiyim.github.io/HisseBildirimSistemi/
-        run: node scripts/smoke-test.mjs
+        run: |
+          node scripts/smoke-test.mjs
+          node scripts/smoke-extra.mjs
