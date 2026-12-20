@@ -10,9 +10,15 @@ on:
     - cron: "*/10 * * * *"
     - cron: "25 * * * *"
   workflow_dispatch:
+    inputs:
+      smoke_url:
+        description: "Duman testi adresi (boşsa canlı site)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: data-check
@@ -51,7 +57,33 @@ jobs:
 
       - name: Duman testini çalıştır
         env:
-          BASE_URL: https://cehennemgibiyim.github.io/HisseBildirimSistemi/
+          BASE_URL: ${{ github.event.inputs.smoke_url || 'https://cehennemgibiyim.github.io/HisseBildirimSistemi/' }}
         run: |
           node scripts/smoke-test.mjs
           node scripts/smoke-extra.mjs
+
+  # Şema denetimi veya duman testi kırmızı olunca sahibe haber ver (Telegram / e-posta / GitHub konusu).
+  notify:
+    needs: [schema, smoke]
+    if: always() && (needs.schema.result == 'failure' || needs.smoke.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sahibe bildir
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
+          NOTIFY_EMAIL_FROM: ${{ secrets.NOTIFY_EMAIL_FROM }}
+        run: |
+          NOTIFY_KIND=duman NOTIFY_TITLE="Veri/duman kontrolü başarısız" \
+            NOTIFY_BODY="Şema denetimi: ${{ needs.schema.result }} · Duman testi: ${{ needs.smoke.result }}. Koşu: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            node scripts/notify.mjs || true
