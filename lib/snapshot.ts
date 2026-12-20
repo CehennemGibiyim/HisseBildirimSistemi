@@ -1,3 +1,4 @@
+import { serverNow, syncServerClock } from "./clock";
 import { marketSession } from "./session";
 import { scoreHeadline } from "./sentiment";
 import { buildQuotes, buildSignals } from "./signals";
@@ -12,6 +13,8 @@ export interface SnapshotHeadline {
 }
 
 export interface Snapshot {
+  /** Veri dosyasının yazıldığı sunucu saati (varsa). */
+  serverTime?: number;
   fetchedAt: number;
   totalCount: number;
   quotes: ScanRow[];
@@ -103,6 +106,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
   }
 
   return {
+    serverTime: num(snapshot.serverTime) || undefined,
     fetchedAt: num(snapshot.fetchedAt) || Date.now(),
     totalCount: num(snapshot.totalCount) || quotes.length,
     quotes,
@@ -114,7 +118,11 @@ async function request(url: string): Promise<Snapshot | null> {
   try {
     const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     if (!res.ok) return null;
-    return normalize((await res.json()) as Snapshot);
+    const snapshot = normalize((await res.json()) as Snapshot);
+    if (!snapshot) return null;
+    // Seans saati cihazın saatine bağlı kalmasın: sunucu saatini yanıttan öğren.
+    syncServerClock(res.headers.get("date"), snapshot.serverTime ?? snapshot.fetchedAt);
+    return snapshot;
   } catch {
     return null;
   }
@@ -247,7 +255,7 @@ export function buildSnapshotMarket(
       signals: signals.slice(0, 40),
       near,
       totalScanned: snapshot.totalCount,
-      session: marketSession(),
+      session: marketSession(new Date(serverNow())),
       threshold,
       mode,
       serverTime: Date.now(),
