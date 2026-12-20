@@ -1,0 +1,140 @@
+/**
+ * Duman testi ek kontrolleri: ayna (jsDelivr) yedeği ve seans tatili / erken kapanış.
+ * smoke-test.mjs içinden çağrılır; aynı `check` işlevini kullanır.
+ */
+import { validateSnapshot } from "./validate-data.mjs";
+
+const RAW_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
+const MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
+const MINUTE = 60_000;
+
+export async function runExtraChecks(browser, { url, check }) {
+  /* 4) Ayna: birincil veri kaynağı (raw) engellenince sayfa aynadan açılmalı */
+  console.log("\n4) Ayna (raw engelli, 390px)");
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+    const page = await ctx.newPage();
+    await page.route(/raw\.githubusercontent\.com/, (route) => route.abort());
+    let mirrorPayload = null;
+    page.on("response", (resp) => {
+      if (resp.request().method() !== "GET") return;
+      if (!/cdn\.jsdelivr\.net.*market\.json/.test(resp.url())) return;
+      mirrorPayload = resp.json().catch(() => null);
+    });
+
+    let loaded = true;
+    try {
+      await page.goto(url(), { waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForSelector(".movers__body .mover", { timeout: 30000 });
+    } catch {
+      loaded = false;
+    }
+    await page.waitForTimeout(1200);
+
+    const info = await page.evaluate(() => ({
+      movers: document.querySelectorAll(".movers__body .mover").length,
+      fallback: document.body.innerText.includes("Canlı tarama akışı yok"),
+      offline: Boolean(document.querySelector(".offline-note")),
+    }));
+    const data = await mirrorPayload;
+    const errors = data ? validateSnapshot(data) : ["ayna yanıtı yakalanamadı"];
+    check("ayna açıldı (raw engelli)", loaded && info.movers > 0, `${info.movers} hisse`);
+    check(
+      "ayna verisi şeması geçerli",
+      errors.length === 0,
+      data ? `${data.quotes.length} hisse, ${Math.round((Date.now() - data.fetchedAt) / MINUTE)} dk yaşında` : errors[0],
+    );
+    check("ayna modunda yedeğe düşülmedi", !info.fallback && !info.offline);
+    await ctx.close();
+
+    // Sayfadan bağımsız: aynanın kendisi erişilebilir ve şeması geçerli mi?
+    try {
+      const res = await fetch(`${MIRROR_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
+      const body = await res.json();
+      const mirrorErrors = validateSnapshot(body);
+      check(
+        "ayna dosyası erişilebilir ve şeması geçerli",
+        res.ok && mirrorErrors.length === 0,
+        mirrorErrors.slice(0, 2).join(" | ") || `${body.quotes.length} hisse`,
+      );
+    } catch (error) {
+      check("ayna dosyası erişilebilir ve şeması geçerli", false, String(error?.message ?? error));
+    }
+  }
+
+  /* 5) Seans tatili ve erken kapanış: cihaz saatini bilinen bir ana kaydırıp
+     sunucu saatini veri zamanından senkronlatırız; etiket ve geri sayım doğru olmalı. */
+  console.log("\n5) Tatil ve erken kapanış (sunucu saati taklidi)");
+  try {
+    const baseRres = await fetch(`${RAW_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
+    const baseData = await baseRres.json();
+    if (!baseRres.ok || validateSnapshot(baseData).length) throw new Error("gerçek veri alınamadı/geçersiz");
+
+    const cases = [
+      { name: "Şükran Günü 2026 (tatil)", iso: "2026-11-26T16:00:00Z", label: "Resmî tatil", open: false, next: "Açılışa 22 sa 30 dk" },
+      { name: "Noel arifesi 2026 (erken kapanış)", iso: "2026-12-24T17:00:00Z", label: "Seans açık", open: true, next: "Kapanışa 1 sa" },
+      { name: "Normal pazartesi 2026", iso: "2026-12-21T15:00:00Z", label: "Seans açık", open: true, next: "Kapanışa 6 sa" },
+    ];
+
+    for (const c of cases) {
+      const target = Date.parse(c.iso);
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+      const page = await ctx.newPage();
+      await page.addInitScript((t) => {
+        const RealDate = Date;
+        const shift = t - RealDate.now();
+        class ShiftedDate extends RealDate {
+          constructor(...args) {
+            if (args.length === 0) super(RealDate.now() + shift);
+            else super(...args);
+          }
+          static now() {
+            return RealDate.now() + shift;
+          }
+        }
+        window.Date = ShiftedDate;
+      }, target);
+      await page.route("**/raw.githubusercontent.com/**", async (route) => {
+        if (route.request().method() !== "GET") {
+          return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, body: "" });
+        }
+        const data = { ...baseData, fetchedAt: target, lastSuccessAt: target };
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          headers: { "access-control-allow-origin": "*" },
+          body: JSON.stringify(data),
+        });
+      });
+
+      let shown = true;
+      try {
+        await page.goto(url(), { waitUntil: "domcontentloaded", timeout: 30000 });
+        await page.waitForSelector(".movers__body .mover", { timeout: 30000 });
+      } catch {
+        shown = false;
+      }
+      await page.waitForTimeout(1000);
+
+      const s = await page.evaluate(() => {
+        const el = document.querySelector(".session");
+        return {
+          label: el?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+          open: Boolean(el && el.classList.contains("session--open")),
+          text: document.body.innerText.replace(/\s+/g, " "),
+        };
+      });
+      const labelOk = s.label.includes(c.label);
+      const openOk = s.open === c.open;
+      const nextOk = s.text.includes(c.next);
+      check(
+        `${c.name}: ${c.label}, ${c.next}`,
+        shown && labelOk && openOk && nextOk,
+        s.label || "seans etiketi yok",
+      );
+      await ctx.close();
+    }
+  } catch (error) {
+    check("tatil ve erken kapanış kontrolleri", false, String(error?.message ?? error));
+  }
+}
