@@ -9,6 +9,7 @@
 
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { validateSnapshot } from "./validate-data.mjs";
 
 const SCAN_URL = "https://scanner.tradingview.com/america/scan";
 const RSS_BASE = "https://feeds.finance.yahoo.com/rss/2.0/headline";
@@ -225,6 +226,22 @@ async function main() {
       lastError = error;
       console.warn(`[scan] deneme ${attempt} başarısız: ${error.message}`);
       await new Promise((done) => setTimeout(done, attempt * 3000));
+    }
+  }
+
+  // Bozuk şema ya da boş liste veri dalına hiç yazılmasın: başarısız tur sayılır.
+  if (scanResult) {
+    const problems = validateSnapshot({
+      fetchedAt: 1,
+      lastSuccessAt: 1,
+      failedTurns: 0,
+      totalCount: scanResult.totalCount,
+      quotes: scanResult.rows,
+      news: {},
+    });
+    if (problems.length) {
+      lastError = new Error(`Tarama sonucu şeması bozuk: ${problems.slice(0, 3).join("; ")}`);
+      scanResult = null;
     }
   }
 
