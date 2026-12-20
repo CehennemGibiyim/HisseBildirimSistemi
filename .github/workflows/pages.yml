@@ -72,8 +72,8 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
-  # Yayın sonrası bir kez çalışan duman testi: sayfa açılışı, liste satır yükseklikleri,
-  # dar ekran taşması ve çevrimdışı yenileme. Hata olursa iş kırmızı olur.
+  # Yayın sonrası duman testi: sayfa açılışı, liste satır yükseklikleri, dar ekran taşması,
+  # çevrimdışı yenileme, ayna yedeği ve tatil/erken kapanış. Hata olursa iş kırmızı olur.
   smoke:
     needs: deploy
     runs-on: ubuntu-latest
@@ -93,4 +93,6 @@ jobs:
       - name: Duman testini çalıştır
         env:
           BASE_URL: https://cehennemgibiyim.github.io/HisseBildirimSistemi/
-        run: node scripts/smoke-test.mjs
+        run: |
+          node scripts/smoke-test.mjs
+          node scripts/smoke-extra.mjs
