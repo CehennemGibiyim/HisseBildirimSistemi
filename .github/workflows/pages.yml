@@ -33,6 +33,9 @@ jobs:
       - name: Tip kontrolü
         run: npm run typecheck
 
+      - name: Birim testleri
+        run: npm test
+
       - name: PWA ikonlarını üret
         run: node scripts/gen-icons.mjs
 
