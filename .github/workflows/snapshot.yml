@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: snapshot
@@ -72,6 +73,19 @@ jobs:
               fi
             else
               echo "Tur $i: tarama başarısız, sonraki turda yeniden denenecek"
+            fi
+            # Veri güncellemesi duman testi: ilk turda ve sonra her 30 turda (~60 dk) bir
+            # data-check iş akışını tetikle (data dalına push iş akışı tetiklemez).
+            if (( (i - 1) % 30 == 0 )); then
+              if curl -fsS -X POST \
+                -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/data-check.yml/dispatches" \
+                -d '{"ref":"main"}' >/dev/null; then
+                echo "Tur $i: veri duman testi tetiklendi"
+              else
+                echo "Tur $i: veri duman testi tetiklenemedi"
+              fi
             fi
             echo "::endgroup::"
 
