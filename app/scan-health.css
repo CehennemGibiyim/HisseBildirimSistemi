@@ -45,6 +45,12 @@
   font-weight: 700;
 }
 
+/* Tarama sorunu şeridi zaten uyarı verirken ayrıca "Veri gecikti" bandı gösterme:
+   ikisi aynı anda görünmesin, tek uyarı şeritte kalsın (Dashboard'da şeritten sonra gelir). */
+.scan-health--warn ~ .banner--warn {
+  display: none;
+}
+
 @media (max-width: 720px) {
   .scan-health {
     width: calc(100% - 24px);
