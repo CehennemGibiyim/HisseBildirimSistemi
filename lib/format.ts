@@ -44,7 +44,8 @@ export function fmtMarketCap(value: number): string {
 
 export function fmtClock(timestamp: number | null): string {
   if (!timestamp) return "--:--:--";
-  return new Date(timestamp).toLocaleTimeString("tr-TR", { hour12: false });
+  // Üst çubukta "NY" etiketiyle gösterilir; kullanıcının yerel saati değil New York saati olmalı.
+  return new Date(timestamp).toLocaleTimeString("tr-TR", { hour12: false, timeZone: "America/New_York" });
 }
 
 export function timeAgo(timestamp: number, now = Date.now()): string {
