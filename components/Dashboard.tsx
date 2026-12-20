@@ -16,6 +16,7 @@ import { buildSnapshotMarket, loadSnapshot } from "@/lib/snapshot";
 import type { BaselineMode, MarketResponse, NewsItem, ScanQuote, Signal } from "@/lib/types";
 
 const REFRESH_MS = 120_000;
+const STALE_MS = 10 * 60_000;
 const ALERT_COOLDOWN_MS = 30 * 60_000;
 const FIRED_KEY = "nasdaq-radar:fired:v2";
 
@@ -44,6 +45,7 @@ export default function Dashboard() {
   const [newsLoading, setNewsLoading] = useState(true);
 
   const [mounted, setMounted] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [notifyPermission, setNotifyPermission] = useState<NotificationPermission | "unsupported">("default");
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -337,12 +339,18 @@ export default function Dashboard() {
         onScan={loadMarket}
       />
 
-      <OfflineNotice lastUpdated={lastUpdated} onReconnect={loadMarket} />
+      <OfflineNotice lastUpdated={lastUpdated} onReconnect={loadMarket} onStatusChange={setOffline} />
 
       {error && (
         <div className="banner" role="alert">
           <strong>Veri uyarısı:</strong> {error}
           {market && <span> · Son başarılı tarama {mounted ? timeAgo(lastUpdated ?? 0) : ""}</span>}
+        </div>
+      )}
+
+      {!offline && market && lastUpdated && Date.now() - lastUpdated > STALE_MS && (
+        <div className="banner banner--warn" role="status">
+          <strong>Veri gecikti:</strong> son tarama {mounted ? timeAgo(lastUpdated) : ""}. Canlı akış yenilenince güncellenir.
         </div>
       )}
 
