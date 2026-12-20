@@ -6,6 +6,7 @@ import "./panels.css";
 import "./content.css";
 import "./responsive.css";
 import "./features.css";
+import "./scan-health.css";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
