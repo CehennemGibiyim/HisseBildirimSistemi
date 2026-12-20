@@ -1,4 +1,5 @@
 import { serverNow, syncServerClock } from "./clock";
+import { healthOf, isNewerScan, reportScanHealth } from "./scan-health";
 import { marketSession } from "./session";
 import { scoreHeadline } from "./sentiment";
 import { buildQuotes, buildSignals } from "./signals";
@@ -16,6 +17,8 @@ export interface Snapshot {
   /** Veri dosyasının yazıldığı sunucu saati (varsa). */
   serverTime?: number;
   fetchedAt: number;
+  lastSuccessAt?: number; // son başarılı taramanın sunucu zamanı
+  failedTurns?: number; // üst üste başarısız tur sayısı (başarıda 0)
   totalCount: number;
   quotes: ScanRow[];
   news: Record<string, SnapshotHeadline[]>;
@@ -108,6 +111,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
   return {
     serverTime: num(snapshot.serverTime) || undefined,
     fetchedAt: num(snapshot.fetchedAt) || Date.now(),
+    ...healthOf(snapshot, Date.now()),
     totalCount: num(snapshot.totalCount) || quotes.length,
     quotes,
     news,
@@ -144,7 +148,7 @@ function readLocalSnapshot(): Snapshot | null {
 function saveLocalSnapshot(snapshot: Snapshot): void {
   if (typeof window === "undefined") return;
   const existing = readLocalSnapshot();
-  if (existing && existing.fetchedAt >= snapshot.fetchedAt) return;
+  if (existing && !isNewerScan(snapshot, existing)) return;
   try {
     const trimmed: Snapshot = { ...snapshot, quotes: snapshot.quotes.slice(0, LOCAL_QUOTES) };
     window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ snapshot: trimmed }));
@@ -181,9 +185,9 @@ function pickFreshest(
   networkSource: "live" | "bundled",
 ): LoadedSnapshot | null {
   if (network && stored) {
-    return stored.fetchedAt > network.fetchedAt
-      ? { snapshot: stored, source: "cached" }
-      : { snapshot: network, source: networkSource };
+    return isNewerScan(network, stored)
+      ? { snapshot: network, source: networkSource }
+      : { snapshot: stored, source: "cached" };
   }
   if (network) return { snapshot: network, source: networkSource };
   if (stored) return { snapshot: stored, source: "cached" };
@@ -248,6 +252,7 @@ export function buildSnapshotMarket(
   const quotes = buildQuotes(snapshot.quotes);
   const news = toNewsItems(snapshot);
   const { signals, near } = buildSignals(quotes, threshold, mode, (symbol) => news[symbol] ?? []);
+  reportScanHealth(snapshot);
 
   return {
     market: {
