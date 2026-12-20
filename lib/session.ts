@@ -121,15 +121,15 @@ function yearRules(year: number): YearRules {
   return rules;
 }
 
-/** Okunur süre: "45 dk", "3 sa 10 dk", "1 gün 23 sa". */
+/** Okunur süre: "45 dk", "3 sa 10 dk", "1 gün 23 sa 5 dk". */
 function humanDuration(totalMinutes: number): string {
   const minutes = Math.max(0, Math.round(totalMinutes));
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const mins = minutes % 60;
-  if (days > 0) return hours > 0 ? `${days} gün ${hours} sa` : mins > 0 ? `${days} gün ${mins} dk` : `${days} gün`;
-  if (hours <= 0) return `${mins} dk`;
-  return mins > 0 ? `${hours} sa ${mins} dk` : `${hours} sa`;
+  const clock = [hours > 0 ? `${hours} sa` : "", mins > 0 ? `${mins} dk` : ""].filter(Boolean).join(" ");
+  if (days > 0) return clock ? `${days} gün ${clock}` : `${days} gün`;
+  return clock || "0 dk";
 }
 
 /** New York'un verilen andaki UTC ofseti (ms). Kışın -5 sa, yazın -4 sa. */
