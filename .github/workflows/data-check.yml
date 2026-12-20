@@ -1,0 +1,53 @@
+name: Veri dalı kontrolü
+
+# Veri dalına her push'ta (2 dakikada bir) hızlı şema denetimi koşar; bozuk şemayı
+# ve boş hisse listesini yakalar. Tarayıcılı duman testi ise saatlik zamanlanmış
+# çalışmada ve elle tetiklemede canlı siteye karşı koşar.
+on:
+  push:
+    branches: [data]
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-check-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Veri dosyası şema denetimi
+        run: node scripts/validate-data.mjs
+
+  smoke:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Playwright ve Chromium kur
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1 --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Duman testini çalıştır
+        env:
+          BASE_URL: https://cehennemgibiyim.github.io/HisseBildirimSistemi/
+        run: node scripts/smoke-test.mjs
