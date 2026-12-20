@@ -17,7 +17,7 @@ const POSITIVE: Lexicon[] = [
     weight: 2.4,
     tag: "Ralli",
   },
-  { terms: ["gain", "gains", "gained", "gaining", "advance", "advances", "advanced", "rise", "rises", "rose", "higher", "up "], weight: 1.6, tag: "Artış" },
+  { terms: ["gain", "gains", "gained", "gaining", "advance", "advances", "advanced", "rise", "rises", "rose", "higher", "up"], weight: 1.6, tag: "Artış" },
   { terms: ["beat", "beats", "topped", "tops", "exceeds", "exceeded", "blowout", "ahead of estimates"], weight: 2.6, tag: "Beklenti üstü" },
   { terms: ["record", "all-time high", "all time high", "highs", "milestone", "best-ever"], weight: 2.2, tag: "Rekor" },
   {
