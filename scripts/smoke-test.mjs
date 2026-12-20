@@ -2,7 +2,7 @@
 /**
  * Yayın sonrası duman testi.
  * Kontroller: sayfa açılışı, liste satır yükseklikleri (sıkışma), dar ekran taşması,
- * çevrimdışı yenileme (kabuk + önbellekten veri + çevrimdışı notu).
+ * çevrimdışı yenileme (kabuk + önbellekten veri + çevrimdışı notu) ve tarama sağlığı şeridi.
  *
  * Kullanım: node scripts/smoke-test.mjs
  * Adres: BASE_URL ortam değişkeni (varsayılan: GitHub Pages sitesi).
@@ -94,6 +94,16 @@ try {
     );
     check("veri listeleri dolu", info.movers > 0, `${info.signals} sinyal, ${info.movers} hisse`);
     check("uygulama hatası yok", pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
+
+    const health = await page.evaluate(() => ({
+      text: document.querySelector(".scan-health")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+      warn: Boolean(document.querySelector(".scan-health--warn")),
+    }));
+    check(
+      "tarama sağlığı görünür",
+      /Son başarılı tarama/.test(health.text) && /başarısız tur \d+/.test(health.text),
+      health.text || "şerit yok",
+    );
 
     const rows = await rowReport(page);
     for (const [name, r] of Object.entries(rows)) {
