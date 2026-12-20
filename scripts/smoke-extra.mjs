@@ -10,6 +10,16 @@ const RAW_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirim
 const MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
 const MINUTE = 60_000;
 
+/** Ayna eski bir önbellek olabilir; sağlık alanları yoksa uygulamanın yaptığı gibi fetchedAt ve 0 varsayılır. */
+function snapshotErrors(data) {
+  if (!data || typeof data !== "object") return ["veri yok"];
+  return validateSnapshot({
+    ...data,
+    lastSuccessAt: data.lastSuccessAt ?? data.fetchedAt,
+    failedTurns: data.failedTurns ?? 0,
+  });
+}
+
 export async function runExtraChecks(browser, { url, check }) {
   /* 4) Ayna: birincil veri kaynağı (raw) engellenince sayfa aynadan açılmalı */
   console.log("\n4) Ayna (raw engelli, 390px)");
@@ -39,7 +49,7 @@ export async function runExtraChecks(browser, { url, check }) {
       offline: Boolean(document.querySelector(".offline-note")),
     }));
     const data = await mirrorPayload;
-    const errors = data ? validateSnapshot(data) : ["ayna yanıtı yakalanamadı"];
+    const errors = data ? snapshotErrors(data) : ["ayna yanıtı yakalanamadı"];
     check("ayna açıldı (raw engelli)", loaded && info.movers > 0, `${info.movers} hisse`);
     check(
       "ayna verisi şeması geçerli",
@@ -53,7 +63,7 @@ export async function runExtraChecks(browser, { url, check }) {
     try {
       const res = await fetch(`${MIRROR_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
       const body = await res.json();
-      const mirrorErrors = validateSnapshot(body);
+      const mirrorErrors = snapshotErrors(body);
       check(
         "ayna dosyası erişilebilir ve şeması geçerli",
         res.ok && mirrorErrors.length === 0,
