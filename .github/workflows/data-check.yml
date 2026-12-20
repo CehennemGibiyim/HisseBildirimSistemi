@@ -1,20 +1,20 @@
 name: Veri dalı kontrolü
 
-# Veri dalına her push'ta (2 dakikada bir) hızlı şema denetimi koşar; bozuk şemayı
-# ve boş hisse listesini yakalar. Tarayıcılı duman testi ise saatlik zamanlanmış
-# çalışmada ve elle tetiklemede canlı siteye karşı koşar.
+# Veri dalında iş akışı dosyası olmadığı için `push: branches: [data]` tetiklenmez.
+# Bu yüzden veri güncellemesinin kendisi (scripts/snapshot.mjs) her turda şemayı
+# doğrular; bu iş akışı ise canlı veriyi 10 dakikada bir şemaya karşı denetler ve
+# saatlik zamanlanmış çalışmada tarayıcılı duman testini canlı siteye karşı koşar.
 on:
-  push:
-    branches: [data]
   schedule:
-    - cron: "15 * * * *"
+    - cron: "*/10 * * * *"
+    - cron: "25 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: data-check-${{ github.event_name }}
+  group: data-check
   cancel-in-progress: true
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
         run: node scripts/validate-data.mjs
 
   smoke:
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '25 * * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
