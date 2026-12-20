@@ -19,8 +19,9 @@ interface RawHealth {
 /** Veri dosyasındaki sağlık alanlarını güvenli sayılara çevirir; eksikse eski davranışa düşer. */
 export function healthOf(source: RawHealth, fallbackAt = 0): { lastSuccessAt: number; failedTurns: number } {
   const fetchedAt = Number(source.fetchedAt) || fallbackAt;
+  const lastSuccess = Number(source.lastSuccessAt);
   return {
-    lastSuccessAt: Number(source.lastSuccessAt) || fetchedAt,
+    lastSuccessAt: Number.isFinite(lastSuccess) && lastSuccess > 0 ? lastSuccess : fetchedAt,
     failedTurns: Math.max(0, Math.floor(Number(source.failedTurns) || 0)),
   };
 }
@@ -46,6 +47,14 @@ export function setScanHealth(health: ScanHealth): void {
 export function reportScanHealth(snapshot: RawHealth): void {
   const health = healthOf(snapshot);
   setScanHealth({ ...health, dataTime: Number(snapshot.fetchedAt) || health.lastSuccessAt });
+}
+
+/** Uyarı koşulu: çok ardışık başarısız tur ya da başarısızlık varken son başarıdan bu süre geçmesi. */
+export function isScanFailing(lastSuccessAt: number, failedTurns: number, now: number): boolean {
+  return (
+    failedTurns >= SCAN_FAIL_WARN_TURNS ||
+    (failedTurns > 0 && Math.max(0, now - lastSuccessAt) >= SCAN_FAIL_WARN_MS)
+  );
 }
 
 export function getScanHealth(): ScanHealth | null {
