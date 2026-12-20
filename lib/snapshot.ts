@@ -164,36 +164,49 @@ export async function probeLive(timeoutMs = 4_000): Promise<boolean> {
 }
 
 /**
+ * İki kaynaktan en tazesini seçer. Cihazdaki kayıt ağdan gelen veriden daha tazeyse
+ * kayıt gösterilir (ör. jsDelivr aynası 12 saate kadar gecikebilir).
+ */
+function pickFreshest(
+  network: Snapshot | null,
+  stored: Snapshot | null,
+  networkSource: "live" | "bundled",
+): LoadedSnapshot | null {
+  if (network && stored) {
+    return stored.fetchedAt > network.fetchedAt
+      ? { snapshot: stored, source: "cached" }
+      : { snapshot: network, source: networkSource };
+  }
+  if (network) return { snapshot: network, source: networkSource };
+  if (stored) return { snapshot: stored, source: "cached" };
+  return null;
+}
+
+/**
  * Sıra: GitHub'daki canlı anlık görüntü, onun aynası, depoyla gelen yedek dosya,
- * cihazda saklanan son anlık görüntü. Son ikisinden en tazesi seçilir.
+ * cihazda saklanan son anlık görüntü. Ağdan gelen veri (GitHub ya da ayna) her zaman
+ * cihazdaki kayıtla karşılaştırılır; en tazesi seçilir ve cihaza kaydedilir.
  */
 export async function loadSnapshot(): Promise<LoadedSnapshot | null> {
   const bucket = Math.floor(Date.now() / REFRESH_BUCKET);
-  const live = (await request(`${RAW_URL}?t=${bucket}`)) ?? (await request(`${MIRROR_URL}?t=${bucket}`));
-  if (live) saveLocalSnapshot(live);
+  // GitHub taze kaynak; erişilemezse ayna denenir. Ayna 12 saate kadar eski olabilir.
+  const raw = await request(`${RAW_URL}?t=${bucket}`);
+  const live = raw ?? (await request(`${MIRROR_URL}?t=${bucket}`));
   const stored = readLocalSnapshot();
-
   lastLiveReachable = Boolean(live);
 
-  // Ağdan gelen veri cihazdaki kayıttan eskiyse (ör. ayna gecikmeli) daha eskiyi gösterme.
-  if (live && stored && stored.fetchedAt > live.fetchedAt) {
-    return { snapshot: stored, source: "cached" };
+  if (live) {
+    // Ayna gecikmeli olabilir: ağdan gelen veri cihazdaki kayıtla karşılaştırılır.
+    const picked = pickFreshest(live, stored, "live")!;
+    // En tazesi cihaza yazılır; saveLocalSnapshot daha eskisini kaydetmez.
+    saveLocalSnapshot(picked.snapshot);
+    return picked;
   }
-  if (live) return { snapshot: live, source: "live" };
 
   const bundled = await request(`${BUNDLED_URL}?t=${bucket}`);
   if (bundled) saveLocalSnapshot(bundled);
   const local = readLocalSnapshot();
-
-  if (bundled && local) {
-    return local.fetchedAt > bundled.fetchedAt
-      ? { snapshot: local, source: "cached" }
-      : { snapshot: bundled, source: "bundled" };
-  }
-  if (bundled) return { snapshot: bundled, source: "bundled" };
-  if (local) return { snapshot: local, source: "cached" };
-
-  return null;
+  return pickFreshest(bundled, local, "bundled");
 }
 
 function toNewsItems(snapshot: Snapshot): Record<string, NewsItem[]> {
