@@ -8,6 +8,7 @@
  * Adres: BASE_URL ortam değişkeni (varsayılan: GitHub Pages sitesi).
  */
 import { chromium } from "playwright";
+import { validateSnapshot } from "./validate-data.mjs";
 
 const BASE = process.env.BASE_URL ?? "https://cehennemgibiyim.github.io/HisseBildirimSistemi/";
 const bust = `smoke=${Date.now()}`;
@@ -76,6 +77,12 @@ try {
     const page = await ctx.newPage();
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(String(err)));
+    let livePayload = null;
+    page.on("response", (resp) => {
+      if (resp.request().method() !== "GET") return;
+      if (!/(raw\.githubusercontent\.com|cdn\.jsdelivr\.net).*market\.json/.test(resp.url())) return;
+      livePayload = resp.json().catch(() => null);
+    });
 
     const resp = await page.goto(url(), { waitUntil: "domcontentloaded", timeout: 30000 });
     check("sayfa açıldı", resp?.status() === 200, `HTTP ${resp?.status()}`);
@@ -94,6 +101,18 @@ try {
     );
     check("veri listeleri dolu", info.movers > 0, `${info.signals} sinyal, ${info.movers} hisse`);
     check("uygulama hatası yok", pageErrors.length === 0, pageErrors.slice(0, 2).join(" | "));
+
+    const liveData = await livePayload;
+    const dataErrors = liveData ? validateSnapshot(liveData) : ["canlı veri yanıtı yakalanamadı"];
+    check(
+      "canlı veri şeması geçerli, liste boş değil",
+      dataErrors.length === 0,
+      liveData ? `${liveData.quotes.length} hisse, başarısız tur ${liveData.failedTurns}` : dataErrors[0],
+    );
+    check(
+      "yedek dosyaya düşülmedi",
+      !(await page.evaluate(() => document.body.innerText.includes("Canlı tarama akışı yok"))),
+    );
 
     const health = await page.evaluate(() => ({
       text: document.querySelector(".scan-health")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
