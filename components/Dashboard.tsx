@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MoversTable from "./MoversTable";
+import OfflineNotice from "./OfflineNotice";
 import NewsFeed from "./NewsFeed";
 import HeroPanel from "./HeroPanel";
 import type { ChartRange } from "./PriceChart";
@@ -335,6 +336,8 @@ export default function Dashboard() {
         countdown={countdown}
         onScan={loadMarket}
       />
+
+      <OfflineNotice lastUpdated={lastUpdated} />
 
       {error && (
         <div className="banner" role="alert">
