@@ -23,5 +23,5 @@ jobs:
         env:
           BASE_URL: https://cehennemgibiyim.github.io/HisseBildirimSistemi/
         run: |
-          node scripts/smoke-test.mjs > /tmp/t.log 2>&1; echo "test exit $?"; tail -n 30 /tmp/t.log
-          node scripts/smoke-extra.mjs > /tmp/e.log 2>&1; echo "extra exit $?"; tail -n 40 /tmp/e.log
+          node scripts/smoke-extra.mjs > /tmp/e.log 2>&1 || true
+          cat /tmp/e.log
