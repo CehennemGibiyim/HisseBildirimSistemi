@@ -15,6 +15,7 @@ on:
 permissions:
   contents: write
   actions: write
+  issues: write
 
 concurrency:
   group: snapshot
@@ -55,8 +56,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ITERATIONS: ${{ github.event.inputs.iterations || '170' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
+          NOTIFY_EMAIL_FROM: ${{ secrets.NOTIFY_EMAIL_FROM }}
         run: |
           set -uo pipefail
+          scan_fail_streak=0
+          health_alerted=0
           DATA_DIR="$RUNNER_TEMP/data"
           mkdir -p "$DATA_DIR"
           git init -q "$DATA_DIR"
@@ -100,9 +108,28 @@ jobs:
                 else
                   echo "Tur $i: veri kontrolü tetiklenemedi"
                 fi
+                scan_fail_streak=0
+                failed_turns=$(node -e 'try{const d=JSON.parse(require("fs").readFileSync("market.json","utf8"));process.stdout.write(String(Number(d.failedTurns)||0));}catch{process.stdout.write("0");}')
+                # Tarama üst üste 3+ tur başarısızsa bir kez haber ver; başarılı turda uyarıyı sıfırla.
+                if (( failed_turns >= 3 )); then
+                  if (( health_alerted == 0 )); then
+                    NOTIFY_KIND=tarama NOTIFY_TITLE="Tarama üst üste başarısız" \
+                      NOTIFY_BODY="Son ${failed_turns} tur başarısız; son başarılı tarama verisi korunuyor, site eski veri gösterebilir. Koşu: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+                      node "$GITHUB_WORKSPACE/scripts/notify.mjs" || true
+                    health_alerted=1
+                  fi
+                else
+                  health_alerted=0
+                fi
               fi
             else
+              scan_fail_streak=$((scan_fail_streak + 1))
               echo "Tur $i: tarama başarısız, sonraki turda yeniden denenecek"
+              if (( scan_fail_streak == 3 || scan_fail_streak % 30 == 0 )); then
+                NOTIFY_KIND=tarama NOTIFY_TITLE="Tarama üst üste başarısız" \
+                  NOTIFY_BODY="Tarama betiği ${scan_fail_streak} turdur hata veriyor. Koşu: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+                  node "$GITHUB_WORKSPACE/scripts/notify.mjs" || true
+              fi
             fi
             echo "::endgroup::"
 
