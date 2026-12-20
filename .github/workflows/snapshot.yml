@@ -2,15 +2,15 @@ name: Tarama anlık görüntüsü
 
 on:
   schedule:
-    # GitHub zamanlayıcısı en sık 5 dakikada bir tetikler; iş kendi içinde 2 dakikalık
-    # turlarla döndüğü için gerçek tazeleme sıklığı 2 dakikadır.
+    # GitHub zamanlayıcısı gecikebildiği için asıl zincir bir sonraki koşunun
+    # kendisi tarafından sıraya konmasıyla sürer; bu zamanlama yalnızca yedektir.
     - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       iterations:
         description: "Kaç tur çalışsın (her tur ~2 dk)"
         required: false
-        default: "1"
+        default: "170"
 
 permissions:
   contents: write
@@ -31,6 +31,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # GitHub zamanlayıcısı gecikebildiği için bir sonraki koşuyu şimdiden sıraya koy.
+      # Bu koşu bitince (başarısız olsa veya süresi dolsa bile) bekleyen koşu hemen başlar;
+      # zincir zamanlayıcıya bağlı kalmadan sürer. Zamanlayıcı yalnızca yedektir.
+      - name: Sonraki tarama koşusunu sıraya koy
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if curl -fsS -X POST \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/snapshot.yml/dispatches" \
+            -d '{"ref":"main"}' >/dev/null; then
+            echo "Sonraki tarama koşusu sıraya konuldu"
+          else
+            echo "UYARI: sonraki tarama koşusu sıraya konulamadı; zamanlayıcı yedeği denenecek"
+          fi
 
       - name: Taramayı 2 dakikada bir yayınla
         env:
