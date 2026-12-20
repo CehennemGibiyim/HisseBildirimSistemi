@@ -3,6 +3,7 @@
 import { fmtMarketCap, fmtPct, pctClass } from "@/lib/format";
 import { MODE_LABELS } from "@/lib/signals";
 import type { BaselineMode, MarketSession, ScanQuote } from "@/lib/types";
+import { useMarketSession } from "@/lib/useMarketSession";
 
 interface Props {
   totalScanned: number;
@@ -30,6 +31,8 @@ export default function StatsRow({
   newsCount,
 }: Props) {
   const tone = toneOf(newsBuzz);
+  // Açılış/kapanış geri sayımı veri yüklemesini beklemeden her dakika güncellenir.
+  const shown = useMarketSession(Boolean(session)) ?? session;
 
   return (
     <section className="stats">
@@ -37,8 +40,8 @@ export default function StatsRow({
         <span className="stat__label">Taranan hisse</span>
         <span className="stat__value">{totalScanned.toLocaleString("tr-TR")}</span>
         <span className="stat__foot">
-          <i className={`session__dot${session?.isOpen ? " is-open" : ""}`} />
-          {session?.nextEvent ?? "Seans bilgisi alınıyor"}
+          <i className={`session__dot${shown?.isOpen ? " is-open" : ""}`} />
+          {shown?.nextEvent ?? "Seans bilgisi alınıyor"}
         </span>
       </article>
 
