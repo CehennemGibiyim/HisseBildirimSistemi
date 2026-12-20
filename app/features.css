@@ -336,6 +336,14 @@
   }
 }
 
+/* --------------------- liste satırları sıkışmasın ----------------------- */
+
+/* Kaydırmalı flex listede satırlar küçülüp iç içe geçmesin; liste kaydırılsın. */
+.signal-list > .signal,
+.movers__body > .mover {
+  flex: none;
+}
+
 /* --------------------------- tablo etkileşimi --------------------------- */
 
 .movers__tools {
