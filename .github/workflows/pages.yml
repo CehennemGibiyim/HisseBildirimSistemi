@@ -68,3 +68,26 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # Yayın sonrası bir kez çalışan duman testi: sayfa açılışı, liste satır yükseklikleri,
+  # dar ekran taşması ve çevrimdışı yenileme. Hata olursa iş kırmızı olur.
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Playwright ve Chromium kur
+        run: |
+          npm install --no-save --no-package-lock playwright@1.49.1 --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Duman testini çalıştır
+        env:
+          BASE_URL: https://cehennemgibiyim.github.io/HisseBildirimSistemi/
+        run: node scripts/smoke-test.mjs
