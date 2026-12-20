@@ -7,6 +7,8 @@ interface Props {
   lastUpdated: number | null;
   /** Bağlantı geri geldiğinde bir kez çağrılır; verileri hemen tazelemek için. */
   onReconnect?: () => void | Promise<void>;
+  /** Çevrimdışı durumu değiştikçe çağrılır; üst katman uyarıları buna göre gösterir. */
+  onStatusChange?: (offline: boolean) => void;
 }
 
 const PROBE_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/main/README.md";
@@ -30,12 +32,14 @@ async function reachable(): Promise<boolean> {
 }
 
 /** Ağ kesilince sayfanın üstünde kısa bir not ve anlık görüntünün yaşını gösterir; ağ gelince kalkar. */
-export default function OfflineNotice({ lastUpdated, onReconnect }: Props) {
+export default function OfflineNotice({ lastUpdated, onReconnect, onStatusChange }: Props) {
   const [offline, setOffline] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const offlineRef = useRef(false);
   const reconnectRef = useRef(onReconnect);
   reconnectRef.current = onReconnect;
+  const statusRef = useRef(onStatusChange);
+  statusRef.current = onStatusChange;
 
   const markOffline = useCallback(() => {
     offlineRef.current = true;
@@ -85,6 +89,10 @@ export default function OfflineNotice({ lastUpdated, onReconnect }: Props) {
     const id = window.setInterval(() => void check(), offline ? OFFLINE_RETRY_MS : ONLINE_CHECK_MS);
     return () => window.clearInterval(id);
   }, [offline, check]);
+
+  useEffect(() => {
+    statusRef.current?.(offline);
+  }, [offline]);
 
   // Not açıkken yaş etiketi tazelensin.
   useEffect(() => {

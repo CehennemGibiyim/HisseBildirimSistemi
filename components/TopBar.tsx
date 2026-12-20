@@ -1,6 +1,6 @@
 "use client";
 
-import { fmtClock } from "@/lib/format";
+import { fmtClock, timeAgo } from "@/lib/format";
 import { MODE_LABELS } from "@/lib/signals";
 import type { BaselineMode } from "@/lib/types";
 
@@ -70,6 +70,7 @@ export default function TopBar({
           <i className="session__dot" />
           {sessionLabel}
         </span>
+        {mounted && lastUpdated ? <span className="topbar__age">veri {timeAgo(lastUpdated)}</span> : null}
         <span className="topbar__clock">
           {mounted ? fmtClock(lastUpdated) : "--:--:--"} <em>NY</em>
         </span>
