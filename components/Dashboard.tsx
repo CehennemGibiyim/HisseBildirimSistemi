@@ -337,7 +337,7 @@ export default function Dashboard() {
         onScan={loadMarket}
       />
 
-      <OfflineNotice lastUpdated={lastUpdated} />
+      <OfflineNotice lastUpdated={lastUpdated} onReconnect={loadMarket} />
 
       {error && (
         <div className="banner" role="alert">
