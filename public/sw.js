@@ -4,6 +4,12 @@ const SCOPE = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const SHELL = `${SCOPE}/`;
 const DATA = `${SCOPE}/data/market.json`;
 const MATCH = { ignoreSearch: true };
+const STATIC_KEEP = [
+  `${SCOPE}/manifest.webmanifest`,
+  `${SCOPE}/icon.svg`,
+  `${SCOPE}/icons/icon-192.png`,
+  `${SCOPE}/icons/icon-512.png`,
+];
 
 /** Sorgu parametresini atıp önbellek anahtarını tek biçime getirir. */
 function cacheKey(url) {
@@ -13,12 +19,16 @@ function cacheKey(url) {
   return u.href;
 }
 
-/** Kabuktaki CSS/JS varlıklarını ve CSS'in işaret ettiği fontları önbelleğe alır. */
+/**
+ * Kabuktaki CSS/JS varlıklarını ve CSS'in işaret ettiği fontları önbelleğe alır.
+ * Bu yapıya ait önbellek anahtarlarını döndürür; kabuk bulunamazsa null.
+ */
 async function precacheAssets(cache) {
   const shell = await cache.match(SHELL);
-  if (!shell) return;
+  if (!shell) return null;
   const shellUrl = new URL(SHELL, self.location.origin).href;
   const html = await shell.clone().text();
+  const keep = new Set([cacheKey(SHELL), cacheKey(DATA), ...STATIC_KEEP.map((url) => cacheKey(url))]);
   const assets = new Set();
   const attr = /(?:src|href)="([^"]*\/_next\/static\/[^"]+)"/g;
   let m;
@@ -29,6 +39,7 @@ async function precacheAssets(cache) {
       /* geçersiz adres */
     }
   }
+  for (const url of assets) keep.add(cacheKey(url));
   await Promise.allSettled([...assets].map((url) => cache.add(cacheKey(url))));
 
   const fonts = new Set();
@@ -51,7 +62,10 @@ async function precacheAssets(cache) {
       }
     }
   }
+  for (const url of fonts) keep.add(cacheKey(url));
   await Promise.allSettled([...fonts].map((url) => cache.add(cacheKey(url))));
+
+  return keep;
 }
 
 self.addEventListener("install", (event) => {
@@ -62,7 +76,13 @@ self.addEventListener("install", (event) => {
       await Promise.all(
         [SHELL, DATA].map((url) => cache.add(new Request(url, { cache: "reload" })).catch(() => undefined)),
       );
-      await precacheAssets(cache);
+      const keep = await precacheAssets(cache);
+      if (!keep) return;
+      // Önceki yayınlardan kalan eski adlı dosyaları sil; önbellek sonsuza dek büyümesin.
+      const entries = await cache.keys();
+      await Promise.all(
+        entries.filter((req) => !keep.has(cacheKey(req.url))).map((req) => cache.delete(req)),
+      );
     })(),
   );
 });

@@ -24,9 +24,19 @@ export interface SnapshotMarket {
   source: "live" | "bundled";
 }
 
+export type SnapshotSource = "live" | "bundled" | "cached";
+
 const RAW_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
+/** raw.githubusercontent engellenirse diye ikinci kopya. */
+const MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
 const BUNDLED_URL = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/market.json`;
 const REFRESH_BUCKET = 2 * 60_000;
+const REQUEST_TIMEOUT_MS = 6_000;
+/** Bu yaştan eski manşetler akışa ve sinyal başlığına girmez. */
+const NEWS_MAX_AGE_MS = 14 * 86_400_000;
+/** Cihazda saklanan son anlık görüntü: gösterilen ilk 60 + sinyal için pay. */
+const LOCAL_KEY = "nasdaq-radar:snapshot:v1";
+const LOCAL_QUOTES = 120;
 
 function num(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -62,6 +72,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
 
   if (!quotes.length) return null;
 
+  const cutoff = Date.now() - NEWS_MAX_AGE_MS;
   const news: Record<string, SnapshotHeadline[]> = {};
   for (const [symbol, items] of Object.entries(snapshot.news ?? {})) {
     if (!Array.isArray(items)) continue;
@@ -73,6 +84,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
         publisher: typeof item.publisher === "string" ? item.publisher : "Haber",
         publishedAt: num(item.publishedAt) || Date.now(),
       }))
+      .filter((item) => item.publishedAt >= cutoff)
       .slice(0, 10);
   }
 
@@ -86,7 +98,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
 
 async function request(url: string): Promise<Snapshot | null> {
   try {
-    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(9_000) });
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     if (!res.ok) return null;
     return normalize((await res.json()) as Snapshot);
   } catch {
@@ -94,17 +106,54 @@ async function request(url: string): Promise<Snapshot | null> {
   }
 }
 
+function readLocalSnapshot(): Snapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { snapshot?: Snapshot };
+    return parsed?.snapshot ? normalize(parsed.snapshot) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** En taze anlık görüntüyü cihazda tutar; çevrimdışıyken son görülen canlı veri gösterilir. */
+function saveLocalSnapshot(snapshot: Snapshot): void {
+  if (typeof window === "undefined") return;
+  const existing = readLocalSnapshot();
+  if (existing && existing.fetchedAt >= snapshot.fetchedAt) return;
+  try {
+    const trimmed: Snapshot = { ...snapshot, quotes: snapshot.quotes.slice(0, LOCAL_QUOTES) };
+    window.localStorage.setItem(LOCAL_KEY, JSON.stringify({ snapshot: trimmed }));
+  } catch {
+    /* kota dolu ya da gizli mod: yok say */
+  }
+}
+
 /**
- * Önce GitHub'daki 2 dakikalık anlık görüntü denenir; oradan veri gelmezse
- * depoyla birlikte yayınlanan yedek dosya kullanılır.
+ * Sıra: GitHub'daki canlı anlık görüntü, onun aynası, depoyla gelen yedek dosya,
+ * cihazda saklanan son anlık görüntü. Son ikisinden en tazesi seçilir.
  */
-export async function loadSnapshot(): Promise<{ snapshot: Snapshot; source: "live" | "bundled" } | null> {
+export async function loadSnapshot(): Promise<{ snapshot: Snapshot; source: SnapshotSource } | null> {
   const bucket = Math.floor(Date.now() / REFRESH_BUCKET);
-  const live = await request(`${RAW_URL}?t=${bucket}`);
-  if (live) return { snapshot: live, source: "live" };
+  const live = (await request(`${RAW_URL}?t=${bucket}`)) ?? (await request(`${MIRROR_URL}?t=${bucket}`));
+  if (live) {
+    saveLocalSnapshot(live);
+    return { snapshot: live, source: "live" };
+  }
 
   const bundled = await request(`${BUNDLED_URL}?t=${bucket}`);
+  if (bundled) saveLocalSnapshot(bundled);
+  const local = readLocalSnapshot();
+
+  if (bundled && local) {
+    return local.fetchedAt > bundled.fetchedAt
+      ? { snapshot: local, source: "cached" }
+      : { snapshot: bundled, source: "bundled" };
+  }
   if (bundled) return { snapshot: bundled, source: "bundled" };
+  if (local) return { snapshot: local, source: "cached" };
 
   return null;
 }
