@@ -1,5 +1,5 @@
 import { aggregateSentiment } from "./sentiment";
-import { trackAndGetBaseline } from "./session-tracker";
+import { newYorkDayKey, trackAndGetBaseline } from "./session-tracker";
 import type { BaselineMode, FiredTrigger, NewsItem, ScanQuote, ScanRow, Signal } from "./types";
 
 export type NewsLookup = (symbol: string) => NewsItem[];
@@ -113,7 +113,8 @@ function toSignal(
   strength += quote.rangePos * 6;
   if (quote.volume > 0) strength += 2;
 
-  const dayKey = new Date().toISOString().slice(0, 10);
+  // Sinyal yaşı New York gününe göre sıfırlansın; UTC gece yarısı akşam seansında etiketi sıfırlıyordu.
+  const dayKey = newYorkDayKey();
 
   return {
     id: `${quote.symbol}-${trigger}`,
