@@ -33,21 +33,23 @@ jobs:
           node-version: 22
 
       # GitHub zamanlayıcısı gecikebildiği için bir sonraki koşuyu şimdiden sıraya koy.
-      # Bu koşu bitince (başarısız olsa veya süresi dolsa bile) bekleyen koşu hemen başlar;
-      # zincir zamanlayıcıya bağlı kalmadan sürer. Zamanlayıcı yalnızca yedektir.
+      # Başarısız olursa birkaç kez yeniden dene. Bu koşu bitince bekleyen koşu hemen başlar.
       - name: Sonraki tarama koşusunu sıraya koy
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if curl -fsS -X POST \
-            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/snapshot.yml/dispatches" \
-            -d '{"ref":"main"}' >/dev/null; then
-            echo "Sonraki tarama koşusu sıraya konuldu"
-          else
-            echo "UYARI: sonraki tarama koşusu sıraya konulamadı; zamanlayıcı yedeği denenecek"
-          fi
+          for attempt in 1 2 3; do
+            if curl -fsS -X POST \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/snapshot.yml/dispatches" \
+              -d '{"ref":"main"}' >/dev/null; then
+              echo "Sonraki tarama koşusu sıraya konuldu (deneme $attempt)"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "UYARI: sonraki tarama koşusu sıraya konulamadı; bitiş adımı yeniden deneyecek"
 
       - name: Taramayı 2 dakikada bir yayınla
         env:
@@ -113,3 +115,23 @@ jobs:
               fi
             fi
           done
+
+      # Koşu bittiğinde (başarısız olsa, tarama hata verse bile) ardıl koşuyu yeniden tetikle.
+      # Böylece zincir kopmadan sürer; başlangıçta sıraya konan koşu yedek kalır.
+      - name: Biten koşudan sonra yeniden tetikle
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for attempt in 1 2 3; do
+            if curl -fsS -X POST \
+              -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/snapshot.yml/dispatches" \
+              -d '{"ref":"main"}' >/dev/null; then
+              echo "Sonraki tarama koşusu tetiklendi (deneme $attempt)"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "UYARI: bitişte sonraki tarama koşusu tetiklenemedi; başlangıçta sıraya konan koşu ve zamanlayıcı yedeği var"
