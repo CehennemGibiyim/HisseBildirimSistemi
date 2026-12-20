@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { serverNow } from "./clock";
 import { marketSession } from "./session";
 import type { MarketSession } from "./types";
 
@@ -18,7 +19,8 @@ export function useMarketSession(active: boolean): MarketSession | null {
       return;
     }
 
-    const tick = () => setSession(marketSession());
+    // Saat cihazdan değil sunucudan alınır; cihazın saati yanlışsa da etiket doğru kalır.
+    const tick = () => setSession(marketSession(new Date(serverNow())));
     tick();
 
     let interval: number | undefined;
