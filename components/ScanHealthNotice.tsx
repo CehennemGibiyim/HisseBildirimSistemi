@@ -3,12 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { serverNow } from "@/lib/clock";
 import { timeAgo } from "@/lib/format";
-import {
-  getScanHealth,
-  SCAN_FAIL_WARN_MS,
-  SCAN_FAIL_WARN_TURNS,
-  subscribeScanHealth,
-} from "@/lib/scan-health";
+import { getScanHealth, isScanFailing, subscribeScanHealth } from "@/lib/scan-health";
 
 /**
  * Tarama sağlığı şeridi: son başarılı tarama zamanı ve üst üste başarısız tur sayısı.
@@ -29,11 +24,8 @@ export default function ScanHealthNotice() {
   if (!mounted || !health) return null;
 
   const current = now || serverNow();
-  const ageMs = Math.max(0, current - health.lastSuccessAt);
   const age = timeAgo(health.lastSuccessAt, current);
-  const failing =
-    health.failedTurns >= SCAN_FAIL_WARN_TURNS ||
-    (health.failedTurns > 0 && ageMs >= SCAN_FAIL_WARN_MS);
+  const failing = isScanFailing(health.lastSuccessAt, health.failedTurns, current);
 
   return (
     <div
