@@ -3,8 +3,8 @@ name: Veri dalı kontrolü
 # Veri dalında iş akışı dosyası olmadığı için `push: branches: [data]` tetiklenmez.
 # Bu yüzden veri güncellemesinin kendisi (scripts/snapshot.mjs) her turda şemayı
 # doğrular; bu iş akışı ise canlı veriyi 10 dakikada bir şemaya karşı denetler ve
-# tarayıcılı duman testini canlı siteye karşı koşar: saatlik zamanlama (25 * * * *)
-# ve tarama işinin tetiklemesi (ilk tur + her 30 turda bir, ~saatlik).
+# tarayıcılı duman testini canlı siteye karşı koşar. Tarama işi her veri yazımından
+# sonra bu iş akışını tetikler; saatlik zamanlama (25 * * * *) yedek olarak kalır.
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -16,7 +16,8 @@ permissions:
 
 concurrency:
   group: data-check
-  cancel-in-progress: true
+  # Çalışan kontrol bitmeden yeni tetikleme onu iptal etmesin; bekleyen en son tetikleme kalır.
+  cancel-in-progress: false
 
 jobs:
   schema:
