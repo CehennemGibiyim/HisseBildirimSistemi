@@ -1,0 +1,53 @@
+/* ---------------------------- tarama sağlığı ---------------------------- */
+
+.scan-health {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 40px);
+  max-width: 1680px;
+  margin: 8px auto 0;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  line-height: 1.4;
+}
+
+.scan-health__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--green, #2ee6a6);
+}
+
+.scan-health__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scan-health--warn {
+  border-color: rgba(255, 176, 32, 0.32);
+  background: rgba(255, 176, 32, 0.08);
+  color: #ffd98a;
+}
+
+.scan-health--warn .scan-health__dot {
+  background: var(--amber);
+  box-shadow: 0 0 10px rgba(255, 176, 32, 0.6);
+}
+
+.scan-health--warn strong {
+  color: #ffc860;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .scan-health {
+    width: calc(100% - 24px);
+    padding: 6px 12px;
+  }
+}
