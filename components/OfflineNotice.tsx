@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { timeAgo } from "@/lib/format";
+import { probeLive, wasLiveReachable } from "@/lib/snapshot";
 
 interface Props {
   lastUpdated: number | null;
@@ -11,32 +12,9 @@ interface Props {
   onStatusChange?: (offline: boolean) => void;
 }
 
-/** Verinin geldiği iki kaynak: biri engelli olsa da diğeri erişilebilir olabilir. */
-const PROBE_URLS = [
-  "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/main/README.md",
-  "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@main/README.md",
-];
 const PROBE_TIMEOUT_MS = 4000;
 const OFFLINE_RETRY_MS = 5000;
 const ONLINE_CHECK_MS = 30_000;
-
-/** Kaynaklardan biri yanıt verirse bağlantı var sayılır; hepsi düşerse çevrimdışı. */
-async function reachable(): Promise<boolean> {
-  for (const url of PROBE_URLS) {
-    try {
-      await fetch(url, {
-        method: "HEAD",
-        mode: "no-cors",
-        cache: "no-store",
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      });
-      return true;
-    } catch {
-      /* sıradaki kaynağı dene */
-    }
-  }
-  return false;
-}
 
 /** Ağ kesilince sayfanın üstünde kısa bir not ve anlık görüntünün yaşını gösterir; ağ gelince kalkar. */
 export default function OfflineNotice({ lastUpdated, onReconnect, onStatusChange }: Props) {
@@ -59,7 +37,8 @@ export default function OfflineNotice({ lastUpdated, onReconnect, onStatusChange
       markOffline();
       return;
     }
-    const ok = await reachable();
+    // Yoklama iki canlı veri kaynağını da dener: GitHub ve ayna.
+    const ok = await probeLive(PROBE_TIMEOUT_MS);
     if (!ok) {
       markOffline();
       return;
@@ -67,10 +46,17 @@ export default function OfflineNotice({ lastUpdated, onReconnect, onStatusChange
     if (offlineRef.current) {
       offlineRef.current = false;
       setOffline(false);
-      // Ağ geri geldi: verileri 2 dakikalık turu beklemeden yenile.
-      void reconnectRef.current?.();
+      // Canlı veri zaten yeni geldiyse boşuna ikinci kez yükleme yapma.
+      if (!wasLiveReachable()) void reconnectRef.current?.();
     }
   }, [markOffline]);
+
+  // Veri canlı kaynaktan (GitHub ya da ayna) geldiyse not gerekmez; bağlantı var demektir.
+  useEffect(() => {
+    if (!lastUpdated || !wasLiveReachable()) return;
+    offlineRef.current = false;
+    setOffline(false);
+  }, [lastUpdated]);
 
   useEffect(() => {
     void check();
