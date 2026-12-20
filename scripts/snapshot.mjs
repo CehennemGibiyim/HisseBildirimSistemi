@@ -229,9 +229,20 @@ async function main() {
   }
 
   if (!scanResult) {
-    const old = await previous();
+    // Veri dosyası yine de yazılır: fiyatlar korunur, başarısızlık sayacı artar.
+    const old = (await previousSnapshot()) ?? (await previous());
     if (old) {
-      console.warn(`[scan] tarama başarısız (${lastError?.message}); mevcut anlık görüntü korunuyor.`);
+      const failedTurns = num(old.failedTurns) + 1;
+      const payload = {
+        ...old,
+        lastSuccessAt: num(old.lastSuccessAt) || num(old.fetchedAt) || Date.now(),
+        failedTurns,
+      };
+      await mkdir(dirname(OUTPUT), { recursive: true });
+      await writeFile(OUTPUT, `${JSON.stringify(payload)}\n`, "utf8");
+      console.warn(
+        `[scan] tarama başarısız (${lastError?.message}); ardışık ${failedTurns}. başarısız tur, son başarılı tarama ${new Date(payload.lastSuccessAt).toISOString()}`,
+      );
       process.exit(0);
     }
     throw lastError ?? new Error("Tarama yapılamadı");
@@ -256,8 +267,11 @@ async function main() {
     row.streak = before !== undefined && before >= STREAK_FLOOR ? (prevStreak.get(row.symbol) ?? 0) + 1 : 1;
   }
 
+  const fetchedAt = Date.now();
   const payload = {
-    fetchedAt: Date.now(),
+    fetchedAt,
+    lastSuccessAt: fetchedAt,
+    failedTurns: 0,
     totalCount: scanResult.totalCount,
     quotes: scanResult.rows,
     news,
