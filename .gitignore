@@ -17,6 +17,9 @@ build/
 public/data/prev.json
 public/icons/
 
+# birim testi derleme ciktisi
+.test-build/
+
 # derleyici onbellegi
 *.tsbuildinfo
 next-env.d.ts
