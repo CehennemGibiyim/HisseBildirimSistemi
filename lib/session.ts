@@ -132,16 +132,32 @@ function humanDuration(totalMinutes: number): string {
   return mins > 0 ? `${hours} sa ${mins} dk` : `${hours} sa`;
 }
 
-/** Hafta sonu ve tatilleri atlayıp bir sonraki açılışa kalan dakika. */
-function minutesUntilOpen(p: Parts, current: number, openMin: number): number {
+/** New York'un verilen andaki UTC ofseti (ms). Kışın -5 sa, yazın -4 sa. */
+function nyOffsetMs(instantMs: number): number {
+  const p = nyParts(new Date(instantMs));
+  const wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  return wall - Math.floor(instantMs / 60_000) * 60_000;
+}
+
+/** New York duvar saatini (gün + günün dakikası) mutlak ana çevirir; yaz/kış saati farkını hesaba katar. */
+function nyWallToInstant(d: Day, minutesOfDay: number): number {
+  const guess = Date.UTC(d.year, d.month - 1, d.day, Math.floor(minutesOfDay / 60), minutesOfDay % 60);
+  const first = guess - nyOffsetMs(guess);
+  return guess - nyOffsetMs(first);
+}
+
+/** Hafta sonu ve tatilleri atlayıp bir sonraki açılışa (New York saatiyle 09:30) kalan milisaniye. */
+function millisUntilOpen(nowMs: number, p: Parts, openMin: number): number {
   const today = dayOf(p.year, p.month, p.day);
+  const current = p.hour * 60 + p.minute;
   for (let offset = 0; offset <= 10; offset++) {
     const d = addDays(today, offset);
     const dow = weekdayOf(d);
     if (dow === 0 || dow === 6) continue;
     if (yearRules(d.year).closed.has(keyOf(d))) continue;
     if (offset === 0 && current >= openMin) continue;
-    return offset * 1440 + (openMin - current);
+    const diff = nyWallToInstant(d, openMin) - nowMs;
+    if (diff > 0) return diff;
   }
   return 0;
 }
@@ -190,6 +206,6 @@ export function marketSession(now = new Date()): MarketSession {
     label: holiday ? "Resmî tatil" : "Seans kapalı",
     timezone: TZ,
     clock,
-    nextEvent: `Açılışa ${humanDuration(minutesUntilOpen(parts, current, openMin))}`,
+    nextEvent: `Açılışa ${humanDuration(Math.ceil(millisUntilOpen(now.getTime(), parts, openMin) / 60_000))}`,
   };
 }
