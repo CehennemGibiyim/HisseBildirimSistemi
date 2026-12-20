@@ -26,9 +26,23 @@ export interface SnapshotMarket {
 
 export type SnapshotSource = "live" | "bundled" | "cached";
 
+export interface LoadedSnapshot {
+  snapshot: Snapshot;
+  source: SnapshotSource;
+}
+
+/** Son yüklemede GitHub ya da aynadan canlı veri alınabildi mi? */
+let lastLiveReachable = false;
+
+export function wasLiveReachable(): boolean {
+  return lastLiveReachable;
+}
+
 const RAW_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
 /** raw.githubusercontent engellenirse diye ikinci kopya. */
 const MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
+/** Canlı veri kaynakları: biri engelliyse diğeri yeter. */
+export const LIVE_URLS = [RAW_URL, MIRROR_URL] as const;
 const BUNDLED_URL = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/market.json`;
 const REFRESH_BUCKET = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 6_000;
@@ -132,15 +146,34 @@ function saveLocalSnapshot(snapshot: Snapshot): void {
 }
 
 /**
- * Sıra: GitHub'daki canlı anlık görüntü, onun aynası, depoyla gelen yedek dosya,
- * cihazda saklanan son anlık görüntü. Hangisi daha tazeyse o gösterilir;
- * ağdan gelen veri cihazdaki kayıttan eskiyse daha eski veri gösterilmez.
+ * Bağlantı yoklaması: iki canlı veri kaynağı (GitHub ve ayna) paralel denenir;
+ * en az biri 2xx yanıt verirse bağlantı var sayılır.
  */
-export async function loadSnapshot(): Promise<{ snapshot: Snapshot; source: SnapshotSource } | null> {
+export async function probeLive(timeoutMs = 4_000): Promise<boolean> {
+  const probe = async (url: string) => {
+    const res = await fetch(url, {
+      method: "HEAD",
+      mode: "cors",
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  };
+  const results = await Promise.allSettled(LIVE_URLS.map(probe));
+  return results.some((result) => result.status === "fulfilled");
+}
+
+/**
+ * Sıra: GitHub'daki canlı anlık görüntü, onun aynası, depoyla gelen yedek dosya,
+ * cihazda saklanan son anlık görüntü. Son ikisinden en tazesi seçilir.
+ */
+export async function loadSnapshot(): Promise<LoadedSnapshot | null> {
   const bucket = Math.floor(Date.now() / REFRESH_BUCKET);
   const live = (await request(`${RAW_URL}?t=${bucket}`)) ?? (await request(`${MIRROR_URL}?t=${bucket}`));
   if (live) saveLocalSnapshot(live);
   const stored = readLocalSnapshot();
+
+  lastLiveReachable = Boolean(live);
 
   // Ağdan gelen veri cihazdaki kayıttan eskiyse (ör. ayna gecikmeli) daha eskiyi gösterme.
   if (live && stored && stored.fetchedAt > live.fetchedAt) {
