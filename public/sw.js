@@ -3,13 +3,67 @@ const CACHE = "nasdaq-radar-v3";
 const SCOPE = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const SHELL = `${SCOPE}/`;
 const DATA = `${SCOPE}/data/market.json`;
+const MATCH = { ignoreSearch: true };
+
+/** Sorgu parametresini atıp önbellek anahtarını tek biçime getirir. */
+function cacheKey(url) {
+  const u = new URL(url, self.location.origin);
+  u.search = "";
+  u.hash = "";
+  return u.href;
+}
+
+/** Kabuktaki CSS/JS varlıklarını ve CSS'in işaret ettiği fontları önbelleğe alır. */
+async function precacheAssets(cache) {
+  const shell = await cache.match(SHELL);
+  if (!shell) return;
+  const shellUrl = new URL(SHELL, self.location.origin).href;
+  const html = await shell.clone().text();
+  const assets = new Set();
+  const attr = /(?:src|href)="([^"]*\/_next\/static\/[^"]+)"/g;
+  let m;
+  while ((m = attr.exec(html))) {
+    try {
+      assets.add(new URL(m[1], shellUrl).href);
+    } catch {
+      /* geçersiz adres */
+    }
+  }
+  await Promise.allSettled([...assets].map((url) => cache.add(cacheKey(url))));
+
+  const fonts = new Set();
+  const cssReq = await cache.keys();
+  for (const req of cssReq) {
+    if (!/\.css$/.test(new URL(req.url).pathname)) continue;
+    const res = await cache.match(req);
+    if (!res) continue;
+    const text = await res.clone().text();
+    const ref = /url\(\s*["']?([^"')]+)["']?\s*\)/g;
+    let r;
+    while ((r = ref.exec(text))) {
+      const value = r[1].trim();
+      if (!value || value.startsWith("data:")) continue;
+      try {
+        const abs = new URL(value, req.url);
+        if (abs.origin === self.location.origin) fonts.add(abs.href);
+      } catch {
+        /* geçersiz adres */
+      }
+    }
+  }
+  await Promise.allSettled([...fonts].map((url) => cache.add(cacheKey(url))));
+}
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      Promise.all([SHELL, DATA].map((url) => cache.add(new Request(url, { cache: "reload" })).catch(() => undefined))),
-    ),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await Promise.all(
+        [SHELL, DATA].map((url) => cache.add(new Request(url, { cache: "reload" })).catch(() => undefined)),
+      );
+      await precacheAssets(cache);
+    })(),
   );
 });
 
@@ -27,29 +81,31 @@ async function networkFirst(request) {
   const cache = await caches.open(CACHE);
   try {
     const response = await fetch(request);
-    if (response && response.ok) cache.put(request, response.clone());
+    if (response && response.ok) cache.put(cacheKey(request.url), response.clone());
     return response;
   } catch {
-    const cached = (await cache.match(request)) || (await cache.match(SHELL));
+    const cached = (await cache.match(request, MATCH)) || (await cache.match(SHELL));
     return cached || Response.error();
   }
 }
 
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
+  const key = cacheKey(request.url);
+  const cached = await cache.match(key, MATCH);
   if (cached) return cached;
   const response = await fetch(request);
-  if (response && response.ok) cache.put(request, response.clone());
+  if (response && response.ok) cache.put(key, response.clone());
   return response;
 }
 
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(CACHE);
-  const cached = await cache.match(request);
+  const key = cacheKey(request.url);
+  const cached = await cache.match(key, MATCH);
   const network = fetch(request)
     .then((response) => {
-      if (response && response.ok) cache.put(request, response.clone());
+      if (response && response.ok) cache.put(key, response.clone());
       return response;
     })
     .catch(() => undefined);
