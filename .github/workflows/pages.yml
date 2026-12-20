@@ -12,6 +12,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  issues: write
 
 concurrency:
   group: pages
@@ -96,3 +97,17 @@ jobs:
         run: |
           node scripts/smoke-test.mjs
           node scripts/smoke-extra.mjs
+
+      - name: Sahibe bildir (başarısızsa)
+        if: failure()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          NOTIFY_EMAIL_TO: ${{ secrets.NOTIFY_EMAIL_TO }}
+          NOTIFY_EMAIL_FROM: ${{ secrets.NOTIFY_EMAIL_FROM }}
+        run: |
+          NOTIFY_KIND=duman NOTIFY_TITLE="Duman testi başarısız (yayın sonrası)" \
+            NOTIFY_BODY="Yayın sonrası duman testi kırmızı. Koşu: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            node scripts/notify.mjs || true
