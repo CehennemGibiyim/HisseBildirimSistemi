@@ -47,9 +47,9 @@ export function fmtClock(timestamp: number | null): string {
   return new Date(timestamp).toLocaleTimeString("tr-TR", { hour12: false });
 }
 
-export function timeAgo(timestamp: number): string {
+export function timeAgo(timestamp: number, now = Date.now()): string {
   if (!timestamp) return "";
-  const diff = Date.now() - timestamp;
+  const diff = now - timestamp;
   if (diff < 60_000) return "az önce";
   const minutes = Math.floor(diff / 60_000);
   if (minutes < 60) return `${minutes} dk önce`;

@@ -292,6 +292,50 @@
   }
 }
 
+/* --------------------------- çevrimdışı notu ---------------------------- */
+
+.offline-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: calc(100% - 40px);
+  max-width: 1680px;
+  margin: 10px auto 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 176, 32, 0.3);
+  background: var(--amber-dim);
+  color: #ffd98a;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.offline-note__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--amber);
+  box-shadow: 0 0 10px rgba(255, 176, 32, 0.6);
+}
+
+.offline-note__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.offline-note strong {
+  color: #ffc860;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .offline-note {
+    width: calc(100% - 24px);
+    padding: 8px 12px;
+  }
+}
+
 /* --------------------------- tablo etkileşimi --------------------------- */
 
 .movers__tools {
