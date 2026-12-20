@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export type ChartRange = "1d" | "5d" | "1mo" | "3mo";
 
@@ -23,6 +23,9 @@ const INTERVALS: Record<ChartRange, string> = {
 
 export default function PriceChart({ symbol, range, threshold, livePrice, currency }: Props) {
   const [failed, setFailed] = useState(false);
+
+  // Sembol veya aralık değişince önceki hata durumu sıfırlansın.
+  useEffect(() => setFailed(false), [symbol, range]);
 
   const src = useMemo(() => {
     const params = new URLSearchParams({
