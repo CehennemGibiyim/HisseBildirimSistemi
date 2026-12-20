@@ -22,15 +22,22 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
     return map;
   }, [quotes]);
 
+  // Fiyatı taramada bulunmayan pozisyonlar toplam değere ve kâr/zarara katılmaz.
   let totalCost = 0;
   let totalValue = 0;
+  let unpriced = 0;
   for (const position of positions) {
-    const price = prices.get(position.symbol) ?? position.cost;
+    const price = prices.get(position.symbol);
+    if (price === undefined) {
+      unpriced += 1;
+      continue;
+    }
     totalCost += position.shares * position.cost;
     totalValue += position.shares * price;
   }
+  const hasPriced = totalCost > 0;
   const pl = totalValue - totalCost;
-  const plPct = totalCost > 0 ? (pl / totalCost) * 100 : 0;
+  const plPct = hasPriced ? (pl / totalCost) * 100 : 0;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -55,7 +62,7 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
             {positions.length ? `${positions.length} pozisyon · tarayıcıda saklanır` : "Maliyet gir, kâr/zararı izle"}
           </p>
         </div>
-        {positions.length > 0 && <span className={`portfolio__pl ${pctClass(plPct)}`}>{fmtPct(plPct, 1)}</span>}
+        {hasPriced && <span className={`portfolio__pl ${pctClass(plPct)}`}>{fmtPct(plPct, 1)}</span>}
       </header>
 
       <div className="portfolio__body">
@@ -67,7 +74,7 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
 
         {positions.map((position) => {
           const price = prices.get(position.symbol) ?? 0;
-          const value = price > 0 ? price * position.shares : position.shares * position.cost;
+          const value = price > 0 ? price * position.shares : 0;
           const diff = price > 0 ? ((price - position.cost) / position.cost) * 100 : 0;
           return (
             <div className="portfolio__row" key={position.symbol}>
@@ -78,7 +85,7 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
                 </span>
               </button>
               <span className="portfolio__val">
-                {fmtPrice(value)}
+                {price > 0 ? fmtPrice(value) : "—"}
                 <span className={pctClass(diff)}>{price > 0 ? fmtPct(diff, 1) : "fiyat yok"}</span>
               </span>
               <button
@@ -97,9 +104,21 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
           <div className="portfolio__total">
             <span>Toplam</span>
             <span>
-              {fmtPrice(totalValue)} <em className={pctClass(plPct)}>{fmtPct(plPct, 1)}</em>
+              {hasPriced ? (
+                <>
+                  {fmtPrice(totalValue)} <em className={pctClass(plPct)}>{fmtPct(plPct, 1)}</em>
+                </>
+              ) : (
+                "—"
+              )}
             </span>
           </div>
+        )}
+
+        {unpriced > 0 && (
+          <p className="portfolio__empty">
+            {unpriced} pozisyonun fiyatı taramada bulunamadı; toplam değere ve kâr/zarara katılmadı.
+          </p>
         )}
       </div>
 
