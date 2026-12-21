@@ -1,5 +1,5 @@
 /**
- * Duman testi ek kontrolleri: ayna (jsDelivr) yedeği ve seans tatili / erken kapanış.
+ * Duman testi ek kontrolleri: taze ayna (githack) ve yedek ayna (jsDelivr), seans tatili / erken kapanış.
  * smoke-test.mjs içinden çağrılabilir; `node scripts/smoke-extra.mjs` ile tek başına da çalışır.
  */
 import { pathToFileURL } from "node:url";
@@ -7,8 +7,11 @@ import { chromium } from "playwright";
 import { validateSnapshot } from "./validate-data.mjs";
 
 const RAW_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
-const MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
+const MIRROR_URL = "https://raw.githack.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
+const FALLBACK_MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
 const MINUTE = 60_000;
+/** Aynadan gelen veri bundan eskiyse taze sayılmaz. */
+const MIRROR_MAX_AGE_MS = 15 * MINUTE;
 
 /** Ayna eski bir önbellek olabilir; sağlık alanları yoksa uygulamanın yaptığı gibi fetchedAt ve 0 varsayılır. */
 function snapshotErrors(data) {
@@ -21,16 +24,18 @@ function snapshotErrors(data) {
 }
 
 export async function runExtraChecks(browser, { url, check }) {
-  /* 4) Ayna: birincil veri kaynağı (raw) engellenince sayfa aynadan açılmalı */
+  /* 4) Ayna: birincil veri kaynağı (raw) engellenince sayfa taze aynadan açılmalı */
   console.log("\n4) Ayna (raw engelli, 390px)");
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
     const page = await ctx.newPage();
     await page.route(/raw\.githubusercontent\.com/, (route) => route.abort());
     let mirrorPayload = null;
+    let mirrorUrl = "";
     page.on("response", (resp) => {
       if (resp.request().method() !== "GET") return;
-      if (!/cdn\.jsdelivr\.net.*market\.json/.test(resp.url())) return;
+      if (!/(raw\.githack\.com|cdn\.jsdelivr\.net).*market\.json/.test(resp.url())) return;
+      mirrorUrl = resp.url();
       mirrorPayload = resp.json().catch(() => null);
     });
 
@@ -50,27 +55,44 @@ export async function runExtraChecks(browser, { url, check }) {
     }));
     const data = await mirrorPayload;
     const errors = data ? snapshotErrors(data) : ["ayna yanıtı yakalanamadı"];
+    const ageMs = data ? Math.max(0, Date.now() - data.fetchedAt) : null;
     check("ayna açıldı (raw engelli)", loaded && info.movers > 0, `${info.movers} hisse`);
+    check("ayna taze kaynaktan geldi", /raw\.githack\.com/.test(mirrorUrl), mirrorUrl || "ayna yanıtı yok");
     check(
-      "ayna verisi şeması geçerli",
-      errors.length === 0,
-      data ? `${data.quotes.length} hisse, ${Math.round((Date.now() - data.fetchedAt) / MINUTE)} dk yaşında` : errors[0],
+      "ayna verisi şeması geçerli ve taze",
+      errors.length === 0 && ageMs !== null && ageMs <= MIRROR_MAX_AGE_MS,
+      errors[0] ?? `${data?.quotes.length} hisse, ${Math.round(ageMs / MINUTE)} dk yaşında`,
     );
     check("ayna modunda yedeğe düşülmedi", !info.fallback && !info.offline);
     await ctx.close();
 
-    // Sayfadan bağımsız: aynanın kendisi erişilebilir ve şeması geçerli mi?
+    // Sayfadan bağımsız: taze ayna (githack) erişilebilir, şeması geçerli ve taze mi?
     try {
       const res = await fetch(`${MIRROR_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
       const body = await res.json();
       const mirrorErrors = snapshotErrors(body);
+      const age = Math.max(0, Date.now() - body.fetchedAt);
       check(
-        "ayna dosyası erişilebilir ve şeması geçerli",
-        res.ok && mirrorErrors.length === 0,
-        mirrorErrors.slice(0, 2).join(" | ") || `${body.quotes.length} hisse`,
+        "taze ayna dosyası erişilebilir, şeması geçerli ve taze",
+        res.ok && mirrorErrors.length === 0 && age <= MIRROR_MAX_AGE_MS,
+        mirrorErrors.slice(0, 2).join(" | ") || `${body.quotes.length} hisse, ${Math.round(age / MINUTE)} dk yaşında`,
       );
     } catch (error) {
-      check("ayna dosyası erişilebilir ve şeması geçerli", false, String(error?.message ?? error));
+      check("taze ayna dosyası erişilebilir, şeması geçerli ve taze", false, String(error?.message ?? error));
+    }
+
+    // Yedek ayna (jsDelivr) hâlâ erişilebilir ve şeması geçerli mi? Tazelik beklenmez.
+    try {
+      const res = await fetch(`${FALLBACK_MIRROR_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
+      const body = await res.json();
+      const fallbackErrors = snapshotErrors(body);
+      check(
+        "yedek ayna (jsDelivr) erişilebilir ve şeması geçerli",
+        res.ok && fallbackErrors.length === 0,
+        fallbackErrors.slice(0, 2).join(" | ") || `${body.quotes.length} hisse`,
+      );
+    } catch (error) {
+      check("yedek ayna (jsDelivr) erişilebilir ve şeması geçerli", false, String(error?.message ?? error));
     }
   }
 
