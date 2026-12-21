@@ -45,10 +45,13 @@ export function wasLiveReachable(): boolean {
 }
 
 const RAW_URL = "https://raw.githubusercontent.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
-/** raw.githubusercontent engellenirse diye ikinci kopya. */
-const MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
-/** Canlı veri kaynakları: biri engelliyse diğeri yeter. */
-export const LIVE_URLS = [RAW_URL, MIRROR_URL] as const;
+/** Taze ayna: raw.githack, GitHub dosyasını ~1 dk önbellekle sunar. */
+const GITHACK_URL = "https://raw.githack.com/CehennemGibiyim/HisseBildirimSistemi/data/market.json";
+/** Yedek ayna: jsDelivr 12 saate kadar eski kopya verebilir. */
+const JSDELIVR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBildirimSistemi@data/market.json";
+const MIRROR_URLS = [GITHACK_URL, JSDELIVR_URL] as const;
+/** Bağlantı yoklaması için canlı adresler; aynalardan en az biri erişilebilirse çevrimiçi sayılır. */
+export const LIVE_URLS = [RAW_URL, GITHACK_URL, JSDELIVR_URL] as const;
 const BUNDLED_URL = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/market.json`;
 const REFRESH_BUCKET = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 6_000;
@@ -158,18 +161,27 @@ function saveLocalSnapshot(snapshot: Snapshot): void {
 }
 
 /**
- * Bağlantı yoklaması: iki canlı veri kaynağı (GitHub ve ayna) paralel denenir;
+ * Bağlantı yoklaması: canlı veri kaynakları paralel denenir;
  * en az biri 2xx yanıt verirse bağlantı var sayılır.
  */
 export async function probeLive(timeoutMs = 4_000): Promise<boolean> {
   const probe = async (url: string) => {
-    const res = await fetch(url, {
+    const head = await fetch(url, {
       method: "HEAD",
       mode: "cors",
       cache: "no-store",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (head.ok) return;
+    // githack gibi bazı aynalar HEAD'e 403 döner; kısa bir GET ile doğrula.
+    if (head.status !== 403 && head.status !== 405) throw new Error(`HTTP ${head.status}`);
+    const get = await fetch(url, {
+      method: "GET",
+      mode: "cors",
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!get.ok) throw new Error(`HTTP ${get.status}`);
   };
   const results = await Promise.allSettled(LIVE_URLS.map(probe));
   return results.some((result) => result.status === "fulfilled");
@@ -177,7 +189,7 @@ export async function probeLive(timeoutMs = 4_000): Promise<boolean> {
 
 /**
  * İki kaynaktan en tazesini seçer. Cihazdaki kayıt ağdan gelen veriden daha tazeyse
- * kayıt gösterilir (ör. jsDelivr aynası 12 saate kadar gecikebilir).
+ * kayıt gösterilir (ör. jsDelivr yedek aynası 12 saate kadar gecikebilir).
  */
 function pickFreshest(
   network: Snapshot | null,
@@ -195,15 +207,23 @@ function pickFreshest(
 }
 
 /**
- * Sıra: GitHub'daki canlı anlık görüntü, onun aynası, depoyla gelen yedek dosya,
- * cihazda saklanan son anlık görüntü. Ağdan gelen veri (GitHub ya da ayna) her zaman
- * cihazdaki kayıtla karşılaştırılır; en tazesi seçilir ve cihaza kaydedilir.
+ * Sıra: GitHub'daki canlı anlık görüntü, taze ayna (githack), yedek ayna (jsDelivr),
+ * depoyla gelen yedek dosya, cihazda saklanan son anlık görüntü. Ağdan gelen veri her
+ * zaman cihazdaki kayıtla karşılaştırılır; en tazesi seçilir ve cihaza kaydedilir.
  */
 export async function loadSnapshot(): Promise<LoadedSnapshot | null> {
   const bucket = Math.floor(Date.now() / REFRESH_BUCKET);
-  // GitHub taze kaynak; erişilemezse ayna denenir. Ayna 12 saate kadar eski olabilir.
+  // GitHub taze kaynak; erişilemezse aynalardan en tazesini seç.
   const raw = await request(`${RAW_URL}?t=${bucket}`);
-  const live = raw ?? (await request(`${MIRROR_URL}?t=${bucket}`));
+  let mirror: Snapshot | null = null;
+  if (!raw) {
+    const candidates = await Promise.all(MIRROR_URLS.map((url) => request(`${url}?t=${bucket}`)));
+    mirror = candidates.reduce<Snapshot | null>(
+      (best, next) => (next && (!best || isNewerScan(next, best)) ? next : best),
+      null,
+    );
+  }
+  const live = raw ?? mirror;
   const stored = readLocalSnapshot();
   lastLiveReachable = Boolean(live);
 
