@@ -6,8 +6,12 @@ export interface ScanRow {
   symbol: string;
   name: string;
   sector: string;
-  /** Hisse hangi borsada işlem görüyor (NASDAQ, NYSE, AMEX, OTC, CBOE…). */
+  /** Taranan ülke piyasası (america, turkey, germany…). */
+  market: string;
+  /** Hisse hangi borsada işlem görüyor (NASDAQ, LSE, XETR, BIST…). */
   exchange: string;
+  /** Fiyatın para birimi (USD, TRY, EUR…). */
+  currency: string;
   price: number;
   changePct: number;
   changeAbs: number;
@@ -26,6 +30,8 @@ export interface ScanRow {
 }
 
 export interface ScanQuote extends ScanRow {
+  /** Benzersiz kayıt anahtarı: BORSA:SEMBOL. Aynı kod farklı ülkelerde tekrar edebilir. */
+  key: string;
   lowPct: number;
   sessionPct: number;
   sessionBase: number;
@@ -48,10 +54,13 @@ export interface NewsItem {
 
 export interface Signal {
   id: string;
+  /** Benzersiz kayıt anahtarı: BORSA:SEMBOL. */
+  key: string;
   symbol: string;
   name: string;
   sector: string;
   exchange: string;
+  currency: string;
   price: number;
   changePct: number;
   trigger: FiredTrigger;
@@ -96,9 +105,9 @@ export interface MarketResponse {
   session: MarketSession;
   threshold: number;
   mode: BaselineMode;
-  /** Seçili piyasa: "ALL" ya da borsa kodu. */
+  /** Seçili piyasa: "ALL" ya da ülke piyasa kodu (america, turkey…). */
   exchange: string;
-  /** Seçicide gösterilen piyasa ve hisse sayıları. */
+  /** Seçicide gösterilen piyasa ve taranan hisse sayıları. */
   exchanges: ExchangeCount[];
   serverTime: number;
   /** Tarama anlık görüntüsünün üretildiği an (ms). */

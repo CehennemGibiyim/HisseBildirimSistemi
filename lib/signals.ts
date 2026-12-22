@@ -28,19 +28,29 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 export function buildQuotes(rows: ScanRow[]): ScanQuote[] {
-  return rows.map((row) => {
-    const baseline = trackAndGetBaseline(row.symbol, row.price);
+  const seen = new Set<string>();
+  const quotes: ScanQuote[] = [];
 
-    return {
+  for (const row of rows) {
+    // Aynı kod farklı ülkelerde tekrar edebilir; temel fiyat ve sinyaller borsa:sembol ile ayrılır.
+    const key = `${row.exchange}:${row.symbol}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const baseline = trackAndGetBaseline(key, row.price);
+
+    quotes.push({
       ...row,
+      key,
       lowPct: pct(row.price, row.low),
       sessionPct: pct(row.price, baseline.price),
       sessionBase: baseline.price,
       trackedSince: baseline.at,
       updatedAt: Date.now(),
       rangePos: row.high > row.low ? clamp((row.price - row.low) / (row.high - row.low), 0, 1) : 0.5,
-    };
-  });
+    });
+  }
+
+  return quotes;
 }
 
 export function triggerValue(quote: ScanQuote, trigger: FiredTrigger): { value: number; baseline: number } {
@@ -105,7 +115,7 @@ function toSignal(
   dayKey: string,
 ): Signal {
   const metric = triggerValue(quote, trigger);
-  const { headline, impact } = pickHeadline(newsFor(quote.symbol));
+  const { headline, impact } = pickHeadline(newsFor(quote.key));
   const ratio = threshold > 0 ? metric.value / threshold : 1;
 
   // Güç skoru: eşiği ne kadar aştığı + haber tonu + günün tepesine yakınlık.
@@ -115,11 +125,13 @@ function toSignal(
   if (quote.volume > 0) strength += 2;
 
   return {
-    id: `${quote.symbol}-${trigger}`,
+    id: `${quote.key}-${trigger}`,
+    key: quote.key,
     symbol: quote.symbol,
     name: quote.name,
     sector: quote.sector,
     exchange: quote.exchange,
+    currency: quote.currency,
     price: quote.price,
     changePct: quote.changePct,
     trigger,
@@ -139,7 +151,7 @@ function toSignal(
     week52High: quote.week52High ?? 0,
     headline,
     newsImpact: Math.round(impact * 10) / 10,
-    detectedAt: detectedAt(`${quote.symbol}-${trigger}-${dayKey}`),
+    detectedAt: detectedAt(`${quote.key}-${trigger}-${dayKey}`),
     updatedAt: Date.now(),
   };
 }

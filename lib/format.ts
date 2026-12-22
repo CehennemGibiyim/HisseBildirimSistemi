@@ -23,10 +23,10 @@ export function fmtPct(value: number, digits = 2): string {
   })}%`;
 }
 
-export function fmtSigned(value: number): string {
+export function fmtSigned(value: number, currency = "USD"): string {
   if (!Number.isFinite(value)) return "—";
   const sign = value > 0 ? "+" : value < 0 ? "−" : "";
-  return `${sign}${priceFmt.format(Math.abs(value))}`;
+  return `${sign}${priceFmt.format(Math.abs(value))}${currency === "USD" ? "" : ` ${currency}`}`;
 }
 
 export function fmtVolume(value: number): string {
@@ -34,12 +34,15 @@ export function fmtVolume(value: number): string {
   return compactFmt.format(value);
 }
 
-export function fmtMarketCap(value: number): string {
+export function fmtMarketCap(value: number, currency = "USD"): string {
   if (!Number.isFinite(value) || value <= 0) return "—";
-  if (value >= 1e12) return `$${(value / 1e12).toFixed(2)} Tn`;
-  if (value >= 1e9) return `$${(value / 1e9).toFixed(2)} Mr`;
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)} Mn`;
-  return `$${value.toLocaleString("tr-TR")}`;
+  // Piyasa değeri kaynakta yerel para biriminde gelir; birim para birimiyle birlikte yazılır.
+  const prefix = currency === "USD" ? "$" : "";
+  const suffix = currency === "USD" ? "" : ` ${currency}`;
+  if (value >= 1e12) return `${prefix}${(value / 1e12).toFixed(2)} Tn${suffix}`;
+  if (value >= 1e9) return `${prefix}${(value / 1e9).toFixed(2)} Mr${suffix}`;
+  if (value >= 1e6) return `${prefix}${(value / 1e6).toFixed(1)} Mn${suffix}`;
+  return `${prefix}${value.toLocaleString("tr-TR")}${suffix}`;
 }
 
 export function fmtClock(timestamp: number | null): string {
