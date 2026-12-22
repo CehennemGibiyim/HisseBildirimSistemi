@@ -66,17 +66,28 @@ jobs:
           scan_fail_streak=0
           health_alerted=0
           DATA_DIR="$RUNNER_TEMP/data"
+          REMOTE="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           mkdir -p "$DATA_DIR"
           git init -q "$DATA_DIR"
           cd "$DATA_DIR"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # Serilerin koşular arasında sürmesi için son anlık görüntüyü devral.
-          if git fetch -q --depth=1 "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data; then
+          if git fetch -q --depth=1 "$REMOTE" data; then
             git checkout -q -B data FETCH_HEAD
+            # Bakım: geçmişi tek commit'e indir; yalnızca son dosyalar korunur.
+            git checkout -q --orphan data-clean
+            git add -A
+            git commit -q -m "Veri anlık görüntüsü: $(date -u +%Y-%m-%dT%H:%MZ) (geçmiş tek commit)"
+            git branch -M data-clean data
+            if git push -f "$REMOTE" data; then
+              echo "Veri dalı geçmişi tek commit'e indirildi"
+            else
+              echo "UYARI: veri geçmişi tek commit'e indirilemedi; sonraki tur yeniden deneyecek"
+            fi
           else
             echo "Veri dalı henüz yok, sıfırdan başlanıyor"
-            git checkout -q -b data
+            git checkout -q --orphan data
           fi
 
           for ((i = 1; i <= ITERATIONS; i++)); do
@@ -94,8 +105,13 @@ jobs:
               if git diff --cached --quiet; then
                 echo "Tur $i: veri değişmedi, yayın atlandı"
               else
-                git commit -q -m "Tarama anlık görüntüsü: $(date -u +%Y-%m-%dT%H:%MZ)"
-                git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+                # Kök commit'i güncelle: dalda her zaman tek commit kalsın.
+                if git rev-parse --verify -q HEAD >/dev/null; then
+                  git commit -q --amend -m "Tarama anlık görüntüsü: $(date -u +%Y-%m-%dT%H:%MZ)"
+                else
+                  git commit -q -m "Tarama anlık görüntüsü: $(date -u +%Y-%m-%dT%H:%MZ)"
+                fi
+                git push -f "$REMOTE" data
                 echo "Tur $i: anlık görüntü data dalına yazıldı"
                 # Her veri yazımından sonra şema + duman testi zamanlayıcıyı beklemeden çalışsın.
                 # data dalına push iş akışı tetiklemediği için data-check buradan tetiklenir.
