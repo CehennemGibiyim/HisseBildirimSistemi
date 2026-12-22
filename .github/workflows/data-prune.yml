@@ -1,0 +1,84 @@
+name: Veri geçmişi bakımı
+
+# data dalı her ~2 dakikada bir commit aldığı için geçmiş hızla büyür.
+# Bu bakım adımı dalın geçmişini tek kök commit'e indirir; market.json içeriği
+# aynen korunur ve işlemden önce/sonra özeti karşılaştırılarak doğrulanır.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-prune
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Veri dalı geçmişini tek commit'e indir
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          REMOTE="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          WORK="$RUNNER_TEMP/prune"
+          mkdir -p "$WORK"
+          git init -q "$WORK"
+          cd "$WORK"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Yalnızca son ağacı indir (derinlik 1); eski geçmiş indirilmez.
+          git fetch -q --depth=1 "$REMOTE" data
+          git checkout -q -B data FETCH_HEAD
+          BEFORE_SHA=$(git rev-parse HEAD)
+          BEFORE_HASH=$(sha256sum market.json | cut -d' ' -f1)
+          BEFORE_SIZE=$(wc -c < market.json)
+
+          # Bozuk veri budanıp yayınlanmasın; aynı şema denetimini kullan.
+          node "$GITHUB_WORKSPACE/scripts/validate-data.mjs" "$WORK/market.json"
+
+          # Aynı dosyalarla tek kök commit üret (parent yok).
+          git checkout -q --orphan pruned
+          git add -A
+          git commit -q -m "Veri geçmişi budandı: $(date -u +%Y-%m-%dT%H:%MZ) (önceki uç ${BEFORE_SHA:0:7})"
+          NEW_SHA=$(git rev-parse HEAD)
+
+          if ! git push -f "$REMOTE" pruned:refs/heads/data; then
+            echo "HATA: data dalına kuvvetle yazılamadı"
+            exit 1
+          fi
+
+          # Doğrula: uzak dal tek kök commit mi, veri bit bit aynı mı?
+          VERIFY="$RUNNER_TEMP/verify"
+          mkdir -p "$VERIFY"
+          git init -q "$VERIFY"
+          cd "$VERIFY"
+          git fetch -q --depth=2 "$REMOTE" data
+          git checkout -q FETCH_HEAD
+          AFTER_COUNT=$(git rev-list --count HEAD)
+          AFTER_SHA=$(git rev-parse HEAD)
+          AFTER_HASH=$(sha256sum market.json | cut -d' ' -f1)
+          AFTER_SIZE=$(wc -c < market.json)
+          PARENT_TOKENS=$(git rev-list --parents -n 1 HEAD | wc -w)
+
+          echo "Önce: uç ${BEFORE_SHA:0:7}, sha256 $BEFORE_HASH, $BEFORE_SIZE bayt"
+          echo "Sonra: $AFTER_COUNT commit, uç ${AFTER_SHA:0:7}, sha256 $AFTER_HASH, $AFTER_SIZE bayt"
+          [ "$NEW_SHA" = "$AFTER_SHA" ] || { echo "HATA: uzak uç beklenen commit değil"; exit 1; }
+          [ "$AFTER_COUNT" -eq 1 ] || { echo "HATA: geçmiş tek commit değil ($AFTER_COUNT)"; exit 1; }
+          [ "$PARENT_TOKENS" -eq 1 ] || { echo "HATA: commit kök değil (parent var)"; exit 1; }
+          [ "$BEFORE_HASH" = "$AFTER_HASH" ] || { echo "HATA: veri içeriği değişti"; exit 1; }
+          [ "$BEFORE_SIZE" -eq "$AFTER_SIZE" ] || { echo "HATA: veri boyutu değişti"; exit 1; }
+          echo "Tamam: data dalı tek commit, market.json değişmedi."
