@@ -23,10 +23,10 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nasdaq Sinyal Radarı · %20+ hareket ve haber analizi",
+  title: "Borsa Sinyal Radarı · ABD hisseleri %20+ hareket ve haber analizi",
   description:
-    "Nasdaq hisselerini canlı tarar, haber duyarlılığını analiz eder ve %20 ve üzeri artışları anlık bildirim ve grafikle sunar.",
-  applicationName: "Nasdaq Sinyal Radarı",
+    "NASDAQ, NYSE ve AMEX hisselerini canlı tarar, haber duyarlılığını analiz eder ve %20 ve üzeri artışları anlık bildirim ve grafikle sunar.",
+  applicationName: "Borsa Sinyal Radarı",
   manifest: `${BASE}/manifest.webmanifest`,
   icons: {
     icon: [{ url: `${BASE}/icon.svg`, type: "image/svg+xml" }],

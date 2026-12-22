@@ -96,7 +96,7 @@ try {
     }));
     check(
       "başlık ve marka görünür",
-      /Nasdaq Sinyal Radarı/i.test(info.title) && /SİNYAL RADARI/i.test(info.heading),
+      /Borsa Sinyal Radarı/i.test(info.title) && /SİNYAL RADARI/i.test(info.heading),
       info.title,
     );
     check("veri listeleri dolu", info.movers > 0, `${info.signals} sinyal, ${info.movers} hisse`);
@@ -225,7 +225,7 @@ try {
         };
       });
       check("çevrimdışı notu görünür", noteShown && /Çevrimdışı/.test(off.note ?? ""), off.note ?? "not yok");
-      check("çevrimdışı başlık doğru", /Nasdaq Sinyal Radarı/i.test(off.title), off.title);
+      check("çevrimdışı başlık doğru", /Borsa Sinyal Radarı/i.test(off.title), off.title);
       check("veri önbellekten geldi", off.movers > 0, `${off.movers} hisse satırı`);
       // Stilsiz sayfada gövde zemini saydam olur.
       check("çevrimdışı sayfa stilli", off.bg !== "rgba(0, 0, 0, 0)" || off.bgImage !== "none", `zemin ${off.bg}`);

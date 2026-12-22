@@ -1,7 +1,7 @@
 {
-  "name": "Nasdaq Sinyal Radarı",
+  "name": "Borsa Sinyal Radarı",
   "short_name": "Sinyal Radarı",
-  "description": "Nasdaq hisselerini 2 dakikada bir tarar, %10-%50 hareket eşiğini aşanları haber duyarlılığıyla listeler.",
+  "description": "NASDAQ, NYSE ve AMEX hisselerini 2 dakikada bir tarar, %10-%50 hareket eşiğini aşanları haber duyarlılığıyla listeler.",
   "lang": "tr",
   "dir": "ltr",
   "start_url": "/HisseBildirimSistemi/",

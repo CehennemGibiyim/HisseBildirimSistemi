@@ -38,6 +38,7 @@ export default function Dashboard() {
 
   const [threshold, setThreshold] = useState(20);
   const [mode, setMode] = useState<BaselineMode>("day");
+  const [exchange, setExchange] = useState("ALL");
   const [selected, setSelected] = useState("NVDA");
   const [range, setRange] = useState<ChartRange>("1d");
 
@@ -208,7 +209,7 @@ export default function Dashboard() {
       const loaded = await loadSnapshot();
       if (!loaded) throw new Error("Tarama anlık görüntüsüne ulaşılamadı");
 
-      const data = buildSnapshotMarket(loaded.snapshot, threshold, mode);
+      const data = buildSnapshotMarket(loaded.snapshot, threshold, mode, exchange);
       setMarket(data.market);
       setNewsMap(data.news);
       setNewsLoading(false);
@@ -249,7 +250,7 @@ export default function Dashboard() {
       setError(err instanceof Error ? err.message : "Bağlantı hatası");
       setCountdown(REFRESH_MS / 1000);
     }
-  }, [mode, persistFired, pushAlert, threshold]);
+  }, [exchange, mode, persistFired, pushAlert, threshold]);
 
   useEffect(() => {
     void loadMarket();
@@ -317,6 +318,15 @@ export default function Dashboard() {
     setMode(value);
   };
 
+  const changeExchange = (value: string) => {
+    if (value === exchange) return;
+    // Piyasa değişince mevcut sinyaller sessizce işaretlenir ve ilk hisse seçilir.
+    suppressRef.current = true;
+    pickedRef.current = false;
+    lastQuotesRef.current.clear();
+    setExchange(value);
+  };
+
   return (
     <div className="app">
       <TopBar
@@ -324,6 +334,9 @@ export default function Dashboard() {
         changeThreshold={changeThreshold}
         mode={mode}
         changeMode={changeMode}
+        exchange={exchange}
+        exchanges={market?.exchanges ?? []}
+        changeExchange={changeExchange}
         mounted={mounted}
         lastUpdated={lastUpdated}
         totalScanned={market?.totalScanned ?? 0}
@@ -398,6 +411,7 @@ export default function Dashboard() {
             quotes={quotes}
             signals={signals}
             totalScanned={market?.totalScanned ?? 0}
+            exchange={exchange}
             selected={selected}
             onSelect={setSelected}
           />
@@ -410,8 +424,8 @@ export default function Dashboard() {
 
       <footer className="footer">
         <span>
-          Tarama: TradingView Nasdaq tarayıcısı · GitHub Actions ile 2 dk'da bir tazelenen anlık görüntü · Grafik:
-          TradingView · veriler gecikmeli olabilir
+          Tarama: TradingView ABD borsa tarayıcısı (NASDAQ, NYSE, AMEX) · GitHub Actions ile 2 dk'da bir tazelenen anlık
+          görüntü · Grafik: TradingView · veriler gecikmeli olabilir
         </span>
         <span className="footer__warn">Yatırım tavsiyesi değildir. Sinyaller fiyat hareketine ve haber tonuna dayanır.</span>
       </footer>

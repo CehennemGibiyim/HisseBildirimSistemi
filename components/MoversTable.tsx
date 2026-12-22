@@ -11,11 +11,12 @@ interface Props {
   quotes: ScanQuote[];
   signals: Signal[];
   totalScanned: number;
+  exchange: string;
   selected: string;
   onSelect: (symbol: string) => void;
 }
 
-export default function MoversTable({ quotes, signals, totalScanned, selected, onSelect }: Props) {
+export default function MoversTable({ quotes, signals, totalScanned, exchange, selected, onSelect }: Props) {
   const flagged = useMemo(() => new Set(signals.map((signal) => signal.symbol)), [signals]);
   const { list, toggle, has } = useWatchlist();
   const [onlyWatch, setOnlyWatch] = useState(false);
@@ -31,7 +32,9 @@ export default function MoversTable({ quotes, signals, totalScanned, selected, o
         <header className="panel__head">
           <div>
             <h2 className="panel__title">Yükselenler</h2>
-            <p className="panel__sub">{totalScanned.toLocaleString("tr-TR")} Nasdaq hissesi tarandı</p>
+            <p className="panel__sub">
+              {totalScanned.toLocaleString("tr-TR")} {exchange === "ALL" ? "ABD" : exchange} hissesi tarandı
+            </p>
           </div>
           <div className="movers__tools">
             <button

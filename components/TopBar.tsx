@@ -1,8 +1,9 @@
 "use client";
 
+import { EXCHANGE_LABELS } from "@/lib/exchanges";
 import { fmtClock, timeAgo } from "@/lib/format";
 import { MODE_LABELS } from "@/lib/signals";
-import type { BaselineMode } from "@/lib/types";
+import type { BaselineMode, ExchangeCount } from "@/lib/types";
 import { useMarketSession } from "@/lib/useMarketSession";
 import ScanHealthNotice from "./ScanHealthNotice";
 
@@ -11,6 +12,9 @@ interface Props {
   changeThreshold: (value: number) => void;
   mode: BaselineMode;
   changeMode: (value: BaselineMode) => void;
+  exchange: string;
+  exchanges: ExchangeCount[];
+  changeExchange: (value: string) => void;
   mounted: boolean;
   lastUpdated: number | null;
   totalScanned: number;
@@ -34,6 +38,9 @@ export default function TopBar({
   changeThreshold,
   mode,
   changeMode,
+  exchange,
+  exchanges,
+  changeExchange,
   mounted,
   lastUpdated,
   totalScanned,
@@ -65,7 +72,7 @@ export default function TopBar({
           </span>
           <div className="brand__text">
             <h1>
-              NASDAQ <span>SİNYAL RADARI</span>
+              BORSA <span>SİNYAL RADARI</span>
             </h1>
             <p>
               %{threshold} hareket taraması · {totalScanned.toLocaleString("tr-TR")} hisse
@@ -85,6 +92,22 @@ export default function TopBar({
         </div>
 
         <div className="topbar__controls">
+          <label className="control">
+            <span>Piyasa</span>
+            <select
+              value={exchange}
+              onChange={(event) => changeExchange(event.target.value)}
+              aria-label="Piyasa seçimi"
+            >
+              {(exchanges.length ? exchanges : [{ code: "ALL", count: 0 }]).map((item) => (
+                <option value={item.code} key={item.code}>
+                  {EXCHANGE_LABELS[item.code] ?? item.code}
+                  {item.count > 0 ? ` (${item.count.toLocaleString("tr-TR")})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <label className="control">
             <span>Eşik</span>
             <select value={threshold} onChange={(event) => changeThreshold(Number(event.target.value))} aria-label="Artış eşiği">
