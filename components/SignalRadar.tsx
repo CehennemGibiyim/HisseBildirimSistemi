@@ -44,7 +44,7 @@ function SignalCard({
       </div>
 
       <div className="signal__name">
-        {signal.name} <span className="signal__sector">· {signal.sector}</span>
+        {signal.name} <span className="signal__sector">· {signal.exchange} · {signal.sector}</span>
       </div>
 
       <div className="signal__meta">

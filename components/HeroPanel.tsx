@@ -37,6 +37,7 @@ export default function HeroPanel({
 }: Props) {
   const { toggle, has } = useWatchlist();
   const watched = has(selected);
+  const exchange = quote?.exchange ?? signal?.exchange ?? "NASDAQ";
 
   return (
     <section className="panel panel--hero">
@@ -45,7 +46,7 @@ export default function HeroPanel({
           <div className="hero__symbol-row">
             <h2>{quote?.symbol ?? selected}</h2>
             {quote && <span className="tag tag--sector">{quote.sector}</span>}
-            <span className="tag">NASDAQ</span>
+            <span className="tag">{exchange}</span>
             {signal && (
               <span className={`chip chip--${signal.severity}`}>
                 <span className="chip__dot" /> Sinyal {fmtPct(signal.triggerPct)}
@@ -141,6 +142,7 @@ export default function HeroPanel({
 
       <PriceChart
         symbol={selected}
+        exchange={exchange}
         range={range}
         threshold={threshold}
         livePrice={quote?.price ?? null}

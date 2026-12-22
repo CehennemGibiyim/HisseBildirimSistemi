@@ -1,19 +1,19 @@
-# Hisse Bildirim Sistemi · Nasdaq Sinyal Radarı
+# Hisse Bildirim Sistemi · Borsa Sinyal Radarı
 
-Nasdaq hisselerini tarar, **%10–%50 arası hareket eşiğini** aşanları sinyal olarak listeler ve haber manşetlerini
-duygu analizinden geçirir. Arayüz Türkçe, koyu "trading terminal" temasındadır. Masaüstü kurulumu yoktur;
-tamamı **statik web** olarak GitHub Pages üzerinde çalışır.
+NASDAQ, NYSE ve AMEX hisselerini tarar, **%10–%50 arası hareket eşiğini** aşanları sinyal olarak listeler ve haber
+manşetlerini duygu analizinden geçirir. Arayüz Türkçe, koyu "trading terminal" temasındadır. Masaüstü kurulumu
+yoktur; tamamı **statik web** olarak GitHub Pages üzerinde çalışır.
 
 - **Canlı panel:** https://cehennemgibiyim.github.io/HisseBildirimSistemi/
 - **Depo:** https://github.com/CehennemGibiyim/HisseBildirimSistemi
 
 ## Mimari (neden sunucusuz)
 
-GitHub Pages yalnızca statik dosya sunar ve Nasdaq/haber sağlayıcıları tarayıcıdan yapılan isteklere kapalıdır
+GitHub Pages yalnızca statik dosya sunar ve piyasa/haber sağlayıcıları tarayıcıdan yapılan isteklere kapalıdır
 (CORS). Bu yüzden veri toplama işi tarayıcıdan **GitHub Actions**'a taşındı:
 
-1. `Tarama anlık görüntüsü` iş akışı **2 dakikada bir** tazeler, yani `scanner.tradingview.com` üzerinden Nasdaq taramasını
-   ve Yahoo Finance RSS manşetlerini 2 dakikalık turlarla toplar. (GitHub zamanlayıcısı en sık 5 dakikada bir tetiklediği
+1. `Tarama anlık görüntüsü` iş akışı **2 dakikada bir** tazeler, yani `scanner.tradingview.com` üzerinden NASDAQ, NYSE
+   ve AMEX taramasını ve Yahoo Finance RSS manşetlerini 2 dakikalık turlarla toplar. (GitHub zamanlayıcısı en sık 5 dakikada bir tetiklediği
    için iş tek seferde ~6 saate kadar kendi içinde döner; süre bitince zamanlayıcı yeni bir tur başlatır.)
 2. Sonuç `data` dalındaki `market.json` dosyasına yazılır (tek commit, kuvvetle güncellenir).
 3. Panel bu dosyayı 2 dakikada bir okur, eşik/ölçüt değişimlerini tarayıcıda anında yeniden hesaplar.
@@ -23,8 +23,11 @@ bunu "yedek görüntü" uyarısıyla bildirir. Grafik, TradingView'ın gömüleb
 
 ## Nasıl çalışır
 
-- **Tarama:** Tek istekte tüm Nasdaq hisseleri günlük değişime göre sıralı gelir. Warrant/unit/right/SPAC/ETF
-  satırları, 1 $ altı ve 10 mn $ piyasa değeri altı semboller elenir.
+- **Tarama:** Tek istekte NASDAQ, NYSE ve AMEX hisseleri günlük değişime göre sıralı gelir (yaklaşık 4.700 hisse).
+  OTC gibi borsa dışı piyasalar taranmaz. Warrant/unit/right/SPAC/ETF satırları, 1 $ altı ve 10 mn $ piyasa değeri
+  altı semboller elenir.
+- **Piyasa seçimi:** Üst çubuktaki `Piyasa` seçicisiyle `Tümü`, `NASDAQ`, `NYSE` ya da `AMEX` seçilir. Sinyaller,
+  hareket listesi, grafik ve haberler seçilen piyasaya göre süzülür; hisse satırlarında borsa etiketi görünür.
 - **Sinyal motoru:** Seçilen ölçüte göre eşiği aşanlar sinyal olur.
   - `Günlük değişim` — önceki kapanışa göre
   - `Gün içi dipten` — günün en düşüğüne göre
@@ -65,7 +68,7 @@ BASE_PATH=/HisseBildirimSistemi NEXT_PUBLIC_BASE_PATH=/HisseBildirimSistemi npm 
 
 | Amaç | Kaynak | Not |
 | --- | --- | --- |
-| Nasdaq taraması | TradingView tarayıcı ucu | Actions içinde, anahtar gerektirmez |
+| ABD borsa taraması (NASDAQ, NYSE, AMEX) | TradingView tarayıcı ucu | Actions içinde, anahtar gerektirmez |
 | Haber manşetleri | Yahoo Finance RSS | Actions içinde, anahtar gerektirmez |
 | Grafik | TradingView widget (iframe) | Tarayıcıda, CORS gerektirmez |
 

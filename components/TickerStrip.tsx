@@ -12,7 +12,7 @@ export default function TickerStrip({ quotes, onSelect }: Props) {
   if (!quotes.length) {
     return (
       <div className="ticker">
-        <div className="ticker__row ticker__row--idle">Nasdaq taranıyor…</div>
+        <div className="ticker__row ticker__row--idle">Piyasalar taranıyor…</div>
       </div>
     );
   }

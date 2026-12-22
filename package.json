@@ -2,7 +2,7 @@
   "name": "hisse-bildirim-sistemi",
   "version": "1.0.0",
   "private": true,
-  "description": "Nasdaq hisselerini tarayan, % artış sinyali ve haber analizi üreten statik web paneli",
+  "description": "NASDAQ, NYSE ve AMEX hisselerini tarayan, % artış sinyali ve haber analizi üreten statik web paneli",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
