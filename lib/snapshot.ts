@@ -1,5 +1,5 @@
 import { serverNow, syncServerClock } from "./clock";
-import { EXCHANGES } from "./exchanges";
+import { MARKETS } from "./markets";
 import { healthOf, isNewerScan, reportScanHealth } from "./scan-health";
 import { marketSession } from "./session";
 import { scoreHeadline } from "./sentiment";
@@ -21,6 +21,8 @@ export interface Snapshot {
   lastSuccessAt?: number; // son başarılı taramanın sunucu zamanı
   failedTurns?: number; // üst üste başarısız tur sayısı (başarıda 0)
   totalCount: number;
+  /** Piyasa başına taranan hisse sayısı (seçicide gösterilir). */
+  marketCounts?: Record<string, number>;
   quotes: ScanRow[];
   news: Record<string, SnapshotHeadline[]>;
 }
@@ -73,15 +75,23 @@ function normalize(snapshot: Snapshot): Snapshot | null {
   if (!snapshot || !Array.isArray(snapshot.quotes) || snapshot.quotes.length === 0) return null;
 
   const quotes: ScanRow[] = [];
+  const seen = new Set<string>();
   for (const row of snapshot.quotes) {
     const symbol = String(row?.symbol ?? "").toUpperCase();
     const price = num(row?.price);
     if (!symbol || price <= 0) continue;
+    const exchange = String(row?.exchange ?? "NASDAQ").toUpperCase() || "NASDAQ";
+    // Aynı kod farklı borsalarda olabilir; tekrar eden kayıt bir kez alınır.
+    const key = `${exchange}:${symbol}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     quotes.push({
       symbol,
       name: String(row?.name ?? symbol),
       sector: String(row?.sector ?? "Diğer"),
-      exchange: String(row?.exchange ?? "NASDAQ").toUpperCase() || "NASDAQ",
+      market: String(row?.market ?? "america").toLowerCase() || "america",
+      exchange,
+      currency: String(row?.currency ?? "USD").toUpperCase() || "USD",
       price,
       changePct: num(row?.changePct),
       changeAbs: num(row?.changeAbs),
@@ -120,6 +130,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
     fetchedAt: num(snapshot.fetchedAt) || Date.now(),
     ...healthOf(snapshot, Date.now()),
     totalCount: num(snapshot.totalCount) || quotes.length,
+    marketCounts: snapshot.marketCounts,
     quotes,
     news,
   };
@@ -268,21 +279,27 @@ function toNewsItems(snapshot: Snapshot): Record<string, NewsItem[]> {
   return out;
 }
 
-function exchangeCounts(snapshot: Snapshot): ExchangeCount[] {
+function marketCounts(snapshot: Snapshot): ExchangeCount[] {
   const counts = new Map<string, number>();
-  for (const row of snapshot.quotes) {
-    const code = row.exchange || "NASDAQ";
-    counts.set(code, (counts.get(code) ?? 0) + 1);
+  for (const [code, count] of Object.entries(snapshot.marketCounts ?? {})) {
+    if (num(count) > 0) counts.set(code, num(count));
   }
-  const list: ExchangeCount[] = [{ code: "ALL", count: snapshot.quotes.length }];
-  for (const code of EXCHANGES) {
+  // Sayaçta olmayan piyasa (eski biçimli dosya ya da yeni bir kod) satırlardan sayılır.
+  const fromQuotes = new Map<string, number>();
+  for (const row of snapshot.quotes) {
+    const code = row.market || "america";
+    fromQuotes.set(code, (fromQuotes.get(code) ?? 0) + 1);
+  }
+  for (const [code, count] of fromQuotes) if (!counts.has(code)) counts.set(code, count);
+  const list: ExchangeCount[] = [{ code: "ALL", count: snapshot.totalCount || snapshot.quotes.length }];
+  for (const { code } of MARKETS) {
     const count = counts.get(code) ?? 0;
     if (count > 0) {
       list.push({ code, count });
       counts.delete(code);
     }
   }
-  // Beklenmeyen bir borsa kodu gelirse seçiciye yine eklenir; hiçbir hisse dışarıda kalmasın.
+  // Beklenmeyen bir piyasa kodu gelirse seçiciye yine eklenir; hiçbir piyasa dışarıda kalmasın.
   for (const [code, count] of [...counts].sort((a, b) => b[1] - a[1])) {
     if (code !== "ALL") list.push({ code, count });
   }
@@ -297,7 +314,7 @@ export function buildSnapshotMarket(
 ): SnapshotMarket {
   // Temel fiyatlar tüm hisseler için tutulur; sinyaller yalnızca seçili piyasadan çıkar.
   const allQuotes = buildQuotes(snapshot.quotes);
-  const filtered = exchange === "ALL" ? allQuotes : allQuotes.filter((quote) => quote.exchange === exchange);
+  const filtered = exchange === "ALL" ? allQuotes : allQuotes.filter((quote) => quote.market === exchange);
   const news = toNewsItems(snapshot);
   const { signals, near } = buildSignals(filtered, threshold, mode, (symbol) => news[symbol] ?? []);
   reportScanHealth(snapshot);
@@ -312,7 +329,7 @@ export function buildSnapshotMarket(
       threshold,
       mode,
       exchange,
-      exchanges: exchangeCounts(snapshot),
+      exchanges: marketCounts(snapshot),
       serverTime: Date.now(),
       dataTime: snapshot.fetchedAt,
     },
