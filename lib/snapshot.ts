@@ -215,7 +215,7 @@ function pickFreshest(
  * depoyla gelen yedek dosya, cihazda saklanan son anlık görüntü. Ağdan gelen veri her
  * zaman cihazdaki kayıtla karşılaştırılır; en tazesi seçilir ve cihaza kaydedilir.
  */
-export async function loadSnapshot(): Promise<LoadedSnapshot | null> {
+async function loadSnapshotInternal(): Promise<LoadedSnapshot | null> {
   const bucket = Math.floor(Date.now() / REFRESH_BUCKET);
   // GitHub taze kaynak; erişilemezse aynalardan en tazesini seç.
   const raw = await request(`${RAW_URL}?t=${bucket}`);
@@ -277,7 +277,14 @@ function exchangeCounts(snapshot: Snapshot): ExchangeCount[] {
   const list: ExchangeCount[] = [{ code: "ALL", count: snapshot.quotes.length }];
   for (const code of EXCHANGES) {
     const count = counts.get(code) ?? 0;
-    if (count > 0) list.push({ code, count });
+    if (count > 0) {
+      list.push({ code, count });
+      counts.delete(code);
+    }
+  }
+  // Beklenmeyen bir borsa kodu gelirse seçiciye yine eklenir; hiçbir hisse dışarıda kalmasın.
+  for (const [code, count] of [...counts].sort((a, b) => b[1] - a[1])) {
+    if (code !== "ALL") list.push({ code, count });
   }
   return list;
 }

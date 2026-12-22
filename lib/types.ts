@@ -6,7 +6,7 @@ export interface ScanRow {
   symbol: string;
   name: string;
   sector: string;
-  /** Hisse hangi borsada işlem görüyor (NASDAQ, NYSE, AMEX). */
+  /** Hisse hangi borsada işlem görüyor (NASDAQ, NYSE, AMEX, OTC, CBOE…). */
   exchange: string;
   price: number;
   changePct: number;
