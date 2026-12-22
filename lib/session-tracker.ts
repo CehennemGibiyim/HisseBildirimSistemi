@@ -1,7 +1,7 @@
 /**
- * "Izleme baslangicindan itibaren" olcutu icin gunun ilk gorulen fiyatlarini tutar.
- * Statik surumde sunucu yok; temel fiyatlar tarayicinin localStorage'inda saklanir
- * ve New York gunu degistiginde kendiliginden sifirlanir.
+ * "İzleme başlangıcından itibaren" ölçütü için günün ilk görülen fiyatlarını tutar.
+ * Statik sürümde sunucu yok; temel fiyatlar tarayıcının localStorage'ında saklanır
+ * ve New York günü değiştiğinde kendiliğinden sıfırlanır.
  */
 
 const KEY = "nasdaq-radar:baseline:v1";
@@ -13,6 +13,11 @@ interface Entry {
 }
 
 type Store = Record<string, Entry>;
+
+/** Gün içindeki temel fiyatlar bellekte tutulur; yazma tek seferde birleştirilir. */
+let cache: Store | null = null;
+let cacheDay = "";
+let flushQueued = false;
 
 export function newYorkDayKey(date = new Date()): string {
   return date.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
@@ -39,15 +44,44 @@ function write(store: Store): void {
   }
 }
 
-export function trackAndGetBaseline(symbol: string, price: number): { price: number; at: number } {
-  const day = newYorkDayKey();
-  const store = read();
+/** Bugünün kayıtlarını yükler; önceki günlerden kalanları temizler. */
+function load(day: string): Store {
+  if (cache && cacheDay === day) return cache;
+  const stored = read();
+  const next: Store = {};
+  for (const [symbol, entry] of Object.entries(stored)) {
+    if (entry && entry.day === day && Number.isFinite(entry.price) && entry.price > 0) next[symbol] = entry;
+  }
+  cache = next;
+  cacheDay = day;
+  return next;
+}
+
+/** Binlerce sembolde her sembol için ayrı yazma yapmamak üzere yazmayı birleştirir. */
+function queueWrite(store: Store): void {
+  if (typeof window === "undefined" || flushQueued) return;
+  flushQueued = true;
+  queueMicrotask(() => {
+    flushQueued = false;
+    write(store);
+  });
+}
+
+export function trackAndGetBaseline(
+  symbol: string,
+  price: number,
+  day = newYorkDayKey(),
+): { price: number; at: number } {
+  if (typeof window === "undefined") {
+    return { price, at: Date.now() };
+  }
+  const store = load(day);
   const current = store[symbol];
 
   if (!current || current.day !== day || !Number.isFinite(current.price) || current.price <= 0) {
     const fresh: Entry = { price, at: Date.now(), day };
     store[symbol] = fresh;
-    write(store);
+    queueWrite(store);
     return { price: fresh.price, at: fresh.at };
   }
 

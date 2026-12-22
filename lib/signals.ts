@@ -102,6 +102,7 @@ function toSignal(
   trigger: FiredTrigger,
   threshold: number,
   newsFor: NewsLookup,
+  dayKey: string,
 ): Signal {
   const metric = triggerValue(quote, trigger);
   const { headline, impact } = pickHeadline(newsFor(quote.symbol));
@@ -113,14 +114,12 @@ function toSignal(
   strength += quote.rangePos * 6;
   if (quote.volume > 0) strength += 2;
 
-  // Sinyal yaşı New York gününe göre sıfırlansın; UTC gece yarısı akşam seansında etiketi sıfırlıyordu.
-  const dayKey = newYorkDayKey();
-
   return {
     id: `${quote.symbol}-${trigger}`,
     symbol: quote.symbol,
     name: quote.name,
     sector: quote.sector,
+    exchange: quote.exchange,
     price: quote.price,
     changePct: quote.changePct,
     trigger,
@@ -157,12 +156,14 @@ export function buildSignals(
 ): { signals: Signal[]; near: Signal[] } {
   const signals: Signal[] = [];
   const near: Signal[] = [];
+  // Sinyal yaşı New York gününe göre sıfırlansın; gün anahtarı tur başına bir kez hesaplanır.
+  const dayKey = newYorkDayKey();
 
   for (const quote of quotes) {
     if (!Number.isFinite(quote.price) || quote.price <= 0) continue;
     if (!TRIGGERS.includes(mode)) continue;
 
-    const candidate = toSignal(quote, mode, threshold, newsFor);
+    const candidate = toSignal(quote, mode, threshold, newsFor, dayKey);
 
     if (candidate.triggerPct >= threshold) {
       signals.push(candidate);

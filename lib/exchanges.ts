@@ -1,0 +1,9 @@
+/** Taranan ABD borsaları. "ALL" seçimi tümünü birlikte gösterir. */
+export const EXCHANGES = ["NASDAQ", "NYSE", "AMEX"] as const;
+
+export const EXCHANGE_LABELS: Record<string, string> = {
+  ALL: "Tümü",
+  NASDAQ: "NASDAQ",
+  NYSE: "NYSE",
+  AMEX: "AMEX",
+};

@@ -6,6 +6,8 @@ export interface ScanRow {
   symbol: string;
   name: string;
   sector: string;
+  /** Hisse hangi borsada işlem görüyor (NASDAQ, NYSE, AMEX). */
+  exchange: string;
   price: number;
   changePct: number;
   changeAbs: number;
@@ -49,6 +51,7 @@ export interface Signal {
   symbol: string;
   name: string;
   sector: string;
+  exchange: string;
   price: number;
   changePct: number;
   trigger: FiredTrigger;
@@ -80,6 +83,11 @@ export interface MarketSession {
   nextEvent: string;
 }
 
+export interface ExchangeCount {
+  code: string;
+  count: number;
+}
+
 export interface MarketResponse {
   quotes: ScanQuote[];
   signals: Signal[];
@@ -88,6 +96,10 @@ export interface MarketResponse {
   session: MarketSession;
   threshold: number;
   mode: BaselineMode;
+  /** Seçili piyasa: "ALL" ya da borsa kodu. */
+  exchange: string;
+  /** Seçicide gösterilen piyasa ve hisse sayıları. */
+  exchanges: ExchangeCount[];
   serverTime: number;
   /** Tarama anlık görüntüsünün üretildiği an (ms). */
   dataTime: number;
@@ -96,4 +108,10 @@ export interface MarketResponse {
 export interface NewsResponse {
   items: Record<string, NewsItem[]>;
   updatedAt: number;
+}
+
+export interface Position {
+  symbol: string;
+  shares: number;
+  cost: number;
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Nasdaq tarama anlık görüntüsü üretir.
+ * ABD borsa tarama anlık görüntüsü üretir (NASDAQ, NYSE, AMEX).
  *
  * Statik site (GitHub Pages) tarayıcıdan TradingView'a istek atamaz (CORS kapalı),
  * bu yüzden tarama GitHub Actions içinde burada yapılır ve `data` dalına yazılır.
@@ -29,11 +29,16 @@ const COLUMNS = [
   "open",
   "relative_volume_10d_calc",
   "price_52_week_high",
+  "exchange",
 ];
 
+/** Taranan ABD borsaları; OTC gibi borsa dışı piyasalar taranmaz. */
+const EXCHANGES = ["NASDAQ", "NYSE", "AMEX"];
+
 const OUTPUT = resolve(process.cwd(), "public/data/market.json");
-const LIMIT = 300;
-const NEWS_SYMBOLS = 8;
+/** Tüm ABD borsalarındaki filtrelenmiş hisseler tek istekte alınabilsin. */
+const LIMIT = 6000;
+const NEWS_PER_EXCHANGE = 4;
 const STREAK_FLOOR = 10;
 
 const NAME_SUFFIX =
@@ -45,6 +50,11 @@ const EXCLUDE_NAME =
 function num(value) {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Dosya boyutu binlerce hissede büyümesin diye sayıları yuvarlar. */
+function round(value, digits) {
+  return Number(value.toFixed(digits));
 }
 
 function cleanName(raw, symbol) {
@@ -59,6 +69,9 @@ function parseRow(row) {
   if (!symbol || d.length < 10) return null;
 
   const name = String(d[1] ?? d[0] ?? symbol);
+  const exchange = String(d[12] ?? (ticker.includes(":") ? ticker.split(":")[0] : "")).toUpperCase();
+  if (!EXCHANGES.includes(exchange)) return null;
+
   const price = num(d[2]);
   const changePct = num(d[3]);
   const high = num(d[7]);
@@ -74,17 +87,18 @@ function parseRow(row) {
     symbol: symbol.toUpperCase(),
     name: cleanName(name, symbol),
     sector: String(d[6] ?? "Diğer"),
-    price,
-    changePct,
-    changeAbs: price - prevClose,
-    prevClose,
-    open,
-    high,
-    low,
-    volume: num(d[4]),
-    marketCap: num(d[5]),
-    relVolume: num(d[10]),
-    week52High: num(d[11]),
+    exchange,
+    price: round(price, 4),
+    changePct: round(changePct, 2),
+    changeAbs: round(price - prevClose, 4),
+    prevClose: round(prevClose, 4),
+    open: round(open, 4),
+    high: round(high, 4),
+    low: round(low, 4),
+    volume: Math.round(num(d[4])),
+    marketCap: Math.round(num(d[5])),
+    relVolume: round(num(d[10]), 2),
+    week52High: round(num(d[11]), 4),
     streak: 0,
   };
 }
@@ -92,7 +106,7 @@ function parseRow(row) {
 async function scan() {
   const body = {
     filter: [
-      { left: "exchange", operation: "equal", right: "NASDAQ" },
+      { left: "exchange", operation: "in_range", right: EXCHANGES },
       { left: "close", operation: "greater", right: 1 },
       { left: "market_cap_basic", operation: "greater", right: 10_000_000 },
     ],
@@ -176,7 +190,12 @@ async function headlines(symbol) {
 
 async function collectNews(rows) {
   const symbols = [];
-  for (const row of rows.slice(0, NEWS_SYMBOLS)) symbols.push(row.symbol);
+  // Her borsanın en hareketli hisselerinden manşet toplanır; seçilen piyasa habersiz kalmasın.
+  for (const exchange of EXCHANGES) {
+    for (const row of rows.filter((item) => item.exchange === exchange).slice(0, NEWS_PER_EXCHANGE)) {
+      if (!symbols.includes(row.symbol)) symbols.push(row.symbol);
+    }
+  }
   for (const extra of ["NVDA", "AAPL", "TSLA"]) if (!symbols.includes(extra)) symbols.push(extra);
 
   const news = {};

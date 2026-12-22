@@ -213,3 +213,46 @@ test("Yükleme sırasında sunucu saati HTTP Date başlığından alınır (dosy
     `sunucu saati güncel olmalı, fark ${Math.round((serverNow() - now) / 1000)} sn`,
   );
 });
+
+test("Eski anlık görüntüde exchange yoksa NASDAQ kabul edilir", async () => {
+  const now = Date.now();
+  globalThis.window = { localStorage: memoryStorage() };
+  mockFetch({ raw: { body: snapshot(now - MINUTE, "RAW") } });
+
+  const loaded = await loadSnapshot();
+  assert.equal(loaded.snapshot.quotes[0].exchange, "NASDAQ");
+});
+
+test("Piyasa filtresi seçilen borsayı süzer, sayaçları ve toplamı döndürür", () => {
+  const { buildSnapshotMarket } = require("../../.test-build/snapshot.js");
+  const now = Date.now();
+  globalThis.window = { localStorage: memoryStorage() };
+  const snap = {
+    fetchedAt: now,
+    totalCount: 3,
+    quotes: [
+      { ...quote("NAS"), exchange: "NASDAQ" },
+      { ...quote("NYS"), exchange: "NYSE" },
+      { ...quote("AMX"), exchange: "AMEX" },
+    ],
+    news: {},
+  };
+
+  const all = buildSnapshotMarket(snap, 20, "day", "ALL");
+  assert.equal(all.market.exchange, "ALL");
+  assert.equal(all.market.totalScanned, 3);
+  assert.equal(all.market.quotes.length, 3);
+  assert.deepEqual(all.market.exchanges, [
+    { code: "ALL", count: 3 },
+    { code: "NASDAQ", count: 1 },
+    { code: "NYSE", count: 1 },
+    { code: "AMEX", count: 1 },
+  ]);
+
+  const nyse = buildSnapshotMarket(snap, 20, "day", "NYSE");
+  assert.equal(nyse.market.exchange, "NYSE");
+  assert.equal(nyse.market.totalScanned, 1);
+  assert.equal(nyse.market.quotes.length, 1);
+  assert.equal(nyse.market.quotes[0].symbol, "NYS");
+  assert.equal(nyse.market.quotes[0].exchange, "NYSE");
+});

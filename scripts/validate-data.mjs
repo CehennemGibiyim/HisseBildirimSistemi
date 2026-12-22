@@ -46,6 +46,7 @@ export function validateSnapshot(data) {
       else if (seen.has(quote.symbol)) add(`${where}.symbol tekrar ediyor: ${quote.symbol}`);
       else seen.add(quote.symbol);
       if (!isText(quote.name)) add(`${where}.name yok`);
+      if (quote.exchange !== undefined && !isText(quote.exchange)) add(`${where}.exchange geçersiz`);
       if (!isNum(quote.price) || quote.price <= 0) add(`${where}.price geçersiz`);
       if (!isNum(quote.changePct)) add(`${where}.changePct geçersiz`);
       if (!isText(quote.sector)) add(`${where}.sector yok`);

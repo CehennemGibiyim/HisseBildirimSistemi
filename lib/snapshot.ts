@@ -1,9 +1,10 @@
 import { serverNow, syncServerClock } from "./clock";
+import { EXCHANGES } from "./exchanges";
 import { healthOf, isNewerScan, reportScanHealth } from "./scan-health";
 import { marketSession } from "./session";
 import { scoreHeadline } from "./sentiment";
 import { buildQuotes, buildSignals } from "./signals";
-import type { BaselineMode, MarketResponse, NewsItem, ScanRow } from "./types";
+import type { BaselineMode, ExchangeCount, MarketResponse, NewsItem, ScanRow } from "./types";
 
 /** GitHub Actions'ın 2 dakikada bir tazelediği tarama anlık görüntüsü. */
 export interface SnapshotHeadline {
@@ -57,9 +58,11 @@ const REFRESH_BUCKET = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 6_000;
 /** Bu yaştan eski manşetler akışa ve sinyal başlığına girmez. */
 const NEWS_MAX_AGE_MS = 14 * 86_400_000;
-/** Cihazda saklanan son anlık görüntü: gösterilen ilk 60 + sinyal için pay. */
+/** Cihazda saklanan son anlık görüntü: çevrimdışıyken seçili piyasanın ilk hareketleri. */
 const LOCAL_KEY = "nasdaq-radar:snapshot:v1";
-const LOCAL_QUOTES = 120;
+const LOCAL_QUOTES = 300;
+/** Panele gönderilen hareket listesi satırı (piyasa başına). */
+const UI_QUOTE_LIMIT = 120;
 
 function num(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);
@@ -78,6 +81,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
       symbol,
       name: String(row?.name ?? symbol),
       sector: String(row?.sector ?? "Diğer"),
+      exchange: String(row?.exchange ?? "NASDAQ").toUpperCase() || "NASDAQ",
       price,
       changePct: num(row?.changePct),
       changeAbs: num(row?.changeAbs),
@@ -264,25 +268,44 @@ function toNewsItems(snapshot: Snapshot): Record<string, NewsItem[]> {
   return out;
 }
 
+function exchangeCounts(snapshot: Snapshot): ExchangeCount[] {
+  const counts = new Map<string, number>();
+  for (const row of snapshot.quotes) {
+    const code = row.exchange || "NASDAQ";
+    counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  const list: ExchangeCount[] = [{ code: "ALL", count: snapshot.quotes.length }];
+  for (const code of EXCHANGES) {
+    const count = counts.get(code) ?? 0;
+    if (count > 0) list.push({ code, count });
+  }
+  return list;
+}
+
 export function buildSnapshotMarket(
   snapshot: Snapshot,
   threshold: number,
   mode: BaselineMode,
+  exchange = "ALL",
 ): SnapshotMarket {
-  const quotes = buildQuotes(snapshot.quotes);
+  // Temel fiyatlar tüm hisseler için tutulur; sinyaller yalnızca seçili piyasadan çıkar.
+  const allQuotes = buildQuotes(snapshot.quotes);
+  const filtered = exchange === "ALL" ? allQuotes : allQuotes.filter((quote) => quote.exchange === exchange);
   const news = toNewsItems(snapshot);
-  const { signals, near } = buildSignals(quotes, threshold, mode, (symbol) => news[symbol] ?? []);
+  const { signals, near } = buildSignals(filtered, threshold, mode, (symbol) => news[symbol] ?? []);
   reportScanHealth(snapshot);
 
   return {
     market: {
-      quotes: quotes.slice(0, 60),
+      quotes: filtered.slice(0, UI_QUOTE_LIMIT),
       signals: signals.slice(0, 40),
       near,
-      totalScanned: snapshot.totalCount,
+      totalScanned: exchange === "ALL" ? snapshot.totalCount : filtered.length,
       session: marketSession(new Date(serverNow())),
       threshold,
       mode,
+      exchange,
+      exchanges: exchangeCounts(snapshot),
       serverTime: Date.now(),
       dataTime: snapshot.fetchedAt,
     },
