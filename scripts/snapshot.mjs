@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ABD borsa tarama anlık görüntüsü üretir (NASDAQ, NYSE, AMEX).
+ * ABD borsa tarama anlık görüntüsü üretir (NASDAQ, NYSE, AMEX, OTC, CBOE ve varsa diğer ABD borsaları).
  *
  * Statik site (GitHub Pages) tarayıcıdan TradingView'a istek atamaz (CORS kapalı),
  * bu yüzden tarama GitHub Actions içinde burada yapılır ve `data` dalına yazılır.
@@ -32,12 +32,12 @@ const COLUMNS = [
   "exchange",
 ];
 
-/** Taranan ABD borsaları; OTC gibi borsa dışı piyasalar taranmaz. */
-const EXCHANGES = ["NASDAQ", "NYSE", "AMEX"];
+/** Haber toplama sırası; taranan bilinen ABD borsaları. Tarama borsa filtresi kullanmaz, gelen her borsa kabul edilir. */
+const EXCHANGES = ["NASDAQ", "NYSE", "AMEX", "OTC", "CBOE"];
 
 const OUTPUT = resolve(process.cwd(), "public/data/market.json");
 /** Tüm ABD borsalarındaki filtrelenmiş hisseler tek istekte alınabilsin. */
-const LIMIT = 6000;
+const LIMIT = 10000;
 const NEWS_PER_EXCHANGE = 4;
 const STREAK_FLOOR = 10;
 
@@ -70,7 +70,7 @@ function parseRow(row) {
 
   const name = String(d[1] ?? d[0] ?? symbol);
   const exchange = String(d[12] ?? (ticker.includes(":") ? ticker.split(":")[0] : "")).toUpperCase();
-  if (!EXCHANGES.includes(exchange)) return null;
+  if (!exchange) return null;
 
   const price = num(d[2]);
   const changePct = num(d[3]);
@@ -106,7 +106,6 @@ function parseRow(row) {
 async function scan() {
   const body = {
     filter: [
-      { left: "exchange", operation: "in_range", right: EXCHANGES },
       { left: "close", operation: "greater", right: 1 },
       { left: "market_cap_basic", operation: "greater", right: 10_000_000 },
     ],
@@ -191,7 +190,13 @@ async function headlines(symbol) {
 async function collectNews(rows) {
   const symbols = [];
   // Her borsanın en hareketli hisselerinden manşet toplanır; seçilen piyasa habersiz kalmasın.
-  for (const exchange of EXCHANGES) {
+  // Bilinen borsalar önce, taramada çıkan başka bir borsa varsa o da sona eklenir.
+  const present = [...new Set(rows.map((row) => row.exchange))];
+  const ordered = [
+    ...EXCHANGES.filter((exchange) => present.includes(exchange)),
+    ...present.filter((exchange) => !EXCHANGES.includes(exchange)),
+  ];
+  for (const exchange of ordered) {
     for (const row of rows.filter((item) => item.exchange === exchange).slice(0, NEWS_PER_EXCHANGE)) {
       if (!symbols.includes(row.symbol)) symbols.push(row.symbol);
     }

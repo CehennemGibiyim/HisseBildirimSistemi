@@ -215,7 +215,7 @@ function pickFreshest(
  * depoyla gelen yedek dosya, cihazda saklanan son anlık görüntü. Ağdan gelen veri her
  * zaman cihazdaki kayıtla karşılaştırılır; en tazesi seçilir ve cihaza kaydedilir.
  */
-async function loadSnapshotInternal(): Promise<LoadedSnapshot | null> {
+export async function loadSnapshot(): Promise<LoadedSnapshot | null> {
   const bucket = Math.floor(Date.now() / REFRESH_BUCKET);
   // GitHub taze kaynak; erişilemezse aynalardan en tazesini seç.
   const raw = await request(`${RAW_URL}?t=${bucket}`);

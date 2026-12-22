@@ -256,3 +256,37 @@ test("Piyasa filtresi seçilen borsayı süzer, sayaçları ve toplamı döndür
   assert.equal(nyse.market.quotes[0].symbol, "NYS");
   assert.equal(nyse.market.quotes[0].exchange, "NYSE");
 });
+
+test("OTC ve CBOE de taranır; bilinmeyen borsa kodu da seçiciye eklenir", () => {
+  const { buildSnapshotMarket } = require("../../.test-build/snapshot.js");
+  const now = Date.now();
+  globalThis.window = { localStorage: memoryStorage() };
+  const snap = {
+    fetchedAt: now,
+    totalCount: 5,
+    quotes: [
+      { ...quote("NAS"), exchange: "NASDAQ" },
+      { ...quote("OTC1"), exchange: "OTC" },
+      { ...quote("OTC2"), exchange: "OTC" },
+      { ...quote("CBO"), exchange: "CBOE" },
+      { ...quote("BAT"), exchange: "BATS" },
+    ],
+    news: {},
+  };
+
+  const all = buildSnapshotMarket(snap, 20, "day", "ALL");
+  assert.equal(all.market.totalScanned, 5);
+  assert.equal(all.market.quotes.length, 5);
+  assert.deepEqual(all.market.exchanges, [
+    { code: "ALL", count: 5 },
+    { code: "NASDAQ", count: 1 },
+    { code: "OTC", count: 2 },
+    { code: "CBOE", count: 1 },
+    { code: "BATS", count: 1 },
+  ]);
+
+  const otc = buildSnapshotMarket(snap, 20, "day", "OTC");
+  assert.equal(otc.market.exchange, "OTC");
+  assert.equal(otc.market.totalScanned, 2);
+  assert.deepEqual(otc.market.quotes.map((row) => row.symbol), ["OTC1", "OTC2"]);
+});
