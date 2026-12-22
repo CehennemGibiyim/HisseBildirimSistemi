@@ -10,6 +10,7 @@ import StatsRow from "./StatsRow";
 import TopBar from "./TopBar";
 import SignalRadar from "./SignalRadar";
 import TickerStrip from "./TickerStrip";
+import { EXCHANGES } from "@/lib/exchanges";
 import { fmtPct, fmtPrice, timeAgo } from "@/lib/format";
 import { TRIGGER_LABELS } from "@/lib/signals";
 import { buildSnapshotMarket, loadSnapshot } from "@/lib/snapshot";
@@ -424,8 +425,8 @@ export default function Dashboard() {
 
       <footer className="footer">
         <span>
-          Tarama: TradingView ABD borsa tarayıcısı (NASDAQ, NYSE, AMEX) · GitHub Actions ile 2 dk'da bir tazelenen anlık
-          görüntü · Grafik: TradingView · veriler gecikmeli olabilir
+          Tarama: TradingView ABD borsa tarayıcısı ({EXCHANGES.join(", ")}) · GitHub Actions ile 2 dk'da bir tazelenen
+          anlık görüntü · Grafik: TradingView · veriler gecikmeli olabilir
         </span>
         <span className="footer__warn">Yatırım tavsiyesi değildir. Sinyaller fiyat hareketine ve haber tonuna dayanır.</span>
       </footer>

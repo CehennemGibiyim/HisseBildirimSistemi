@@ -97,7 +97,28 @@ export default function MoversTable({ quotes, signals, totalScanned, exchange, s
                       ★
                     </button>
                   </span>
-                  <span className="mover__name">{quote.name}</span>
+                  <span className="mover__name">
+                    {exchange === "ALL" && (
+                      <em
+                        style={{
+                          display: "inline-block",
+                          marginRight: 5,
+                          padding: "0 4px",
+                          borderRadius: 4,
+                          background: "rgba(255, 255, 255, 0.07)",
+                          color: "var(--text-2)",
+                          fontFamily: "var(--mono)",
+                          fontSize: 9,
+                          fontStyle: "normal",
+                          letterSpacing: "0.04em",
+                          verticalAlign: "1px",
+                        }}
+                      >
+                        {quote.exchange}
+                      </em>
+                    )}
+                    {quote.name}
+                  </span>
                 </span>
                 <span className="mover__price">{fmtPrice(quote.price)}</span>
                 <span className={`mover__chg ${pctClass(quote.changePct)}`}>{fmtPct(quote.changePct, 1)}</span>
