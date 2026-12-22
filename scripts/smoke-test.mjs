@@ -133,6 +133,43 @@ try {
         `en düşük yükseklik ${r.minHeight}px, kırpılan ${r.clipped}, çakışan ${r.overlap}`,
       );
     }
+
+    // Piyasa seçici: seçenekler listelenir ve seçim listeyi o piyasaya süzer.
+    const picker = await page.evaluate(() => {
+      const select = document.querySelector('select[aria-label="Piyasa seçimi"]');
+      return { exists: Boolean(select), options: select ? [...select.options].map((o) => o.value) : [] };
+    });
+    check(
+      "piyasa seçici görünür ve seçenek sunar",
+      picker.exists && picker.options.includes("ALL") && picker.options.length >= 2,
+      picker.options.join(", ") || "seçici yok",
+    );
+    if (picker.exists && picker.options.length >= 2) {
+      const target = picker.options.includes("OTC") ? "OTC" : picker.options[1];
+      let switched = true;
+      try {
+        await page.selectOption('select[aria-label="Piyasa seçimi"]', target);
+        await page.waitForFunction(
+          (code) => {
+            const sub = document.querySelector(".panel--movers .panel__sub")?.textContent ?? "";
+            return sub.includes(code) && !sub.includes("ABD hissesi");
+          },
+          target,
+          { timeout: 20000 },
+        );
+      } catch {
+        switched = false;
+      }
+      const filtered = await page.evaluate(() => ({
+        sub: document.querySelector(".panel--movers .panel__sub")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        movers: document.querySelectorAll(".movers__body .mover").length,
+      }));
+      check(
+        `piyasa seçimi (${target}) listeyi süzer`,
+        switched && filtered.movers > 0,
+        `${filtered.movers} hisse · ${filtered.sub}`,
+      );
+    }
     await ctx.close();
   }
 
