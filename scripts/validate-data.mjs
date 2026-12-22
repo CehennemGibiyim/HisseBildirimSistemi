@@ -43,10 +43,16 @@ export function validateSnapshot(data) {
         return;
       }
       if (!isText(quote.symbol)) add(`${where}.symbol yok`);
-      else if (seen.has(quote.symbol)) add(`${where}.symbol tekrar ediyor: ${quote.symbol}`);
-      else seen.add(quote.symbol);
+      // Aynı kod farklı borsalarda olabilir; benzersizlik BORSA:SEMBOL ile aranır.
+      else {
+        const key = isText(quote.exchange) ? `${quote.exchange}:${quote.symbol}` : quote.symbol;
+        if (seen.has(key)) add(`${where}.symbol tekrar ediyor: ${key}`);
+        else seen.add(key);
+      }
       if (!isText(quote.name)) add(`${where}.name yok`);
       if (quote.exchange !== undefined && !isText(quote.exchange)) add(`${where}.exchange geçersiz`);
+      if (quote.market !== undefined && !isText(quote.market)) add(`${where}.market geçersiz`);
+      if (quote.currency !== undefined && !isText(quote.currency)) add(`${where}.currency geçersiz`);
       if (!isNum(quote.price) || quote.price <= 0) add(`${where}.price geçersiz`);
       if (!isNum(quote.changePct)) add(`${where}.changePct geçersiz`);
       if (!isText(quote.sector)) add(`${where}.sector yok`);
