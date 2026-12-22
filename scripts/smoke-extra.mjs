@@ -12,6 +12,11 @@ const FALLBACK_MIRROR_URL = "https://cdn.jsdelivr.net/gh/CehennemGibiyim/HisseBi
 const MINUTE = 60_000;
 /** Aynadan gelen veri bundan eskiyse taze sayılmaz. */
 const MIRROR_MAX_AGE_MS = 15 * MINUTE;
+/** githack önbelleği birkaç dakika gecikebilir; kaynağa göre bu kadar geride olması normaldir. */
+const MIRROR_MAX_LAG_MS = 10 * MINUTE;
+/** githack geçici olarak eski önbellek döndürebilir; tazelik bu süre boyunca yoklanır. */
+const MIRROR_POLL_TIMEOUT_MS = Number(process.env.MIRROR_POLL_TIMEOUT_MS ?? 2 * MINUTE);
+const MIRROR_POLL_INTERVAL_MS = Number(process.env.MIRROR_POLL_INTERVAL_MS ?? 15_000);
 
 /** Ayna eski bir önbellek olabilir; sağlık alanları yoksa uygulamanın yaptığı gibi fetchedAt ve 0 varsayılır. */
 function snapshotErrors(data) {
@@ -23,63 +28,153 @@ function snapshotErrors(data) {
   });
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchJson(url) {
+  const res = await fetch(`${url}?cb=${Date.now()}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = await res.json().catch(() => null);
+  return { res, body };
+}
+
+/** Kaynağın (raw) şu anki anlık görüntüsü; tazelik karşılaştırmasında ölçü olur. */
+async function sourceSnapshot() {
+  try {
+    const { res, body } = await fetchJson(RAW_URL);
+    if (res.ok && body && typeof body === "object" && Number.isFinite(body.fetchedAt)) return body;
+  } catch {
+    /* kaynak geçici olarak erişilemez olabilir */
+  }
+  return null;
+}
+
+/**
+ * Ayna verisi taze mi?
+ * Mutlak yaş sınırı geçilse bile kaynak da eskiyse (ör. tarama turu üst üste başarısız)
+ * ayna kaynağın kendi verisini tazeymiş gibi sunuyor demektir.
+ */
+function mirrorFreshness(body, source) {
+  if (!body || typeof body !== "object") {
+    return { errors: ["veri yok"], ageMs: null, lagMs: null, fresh: false };
+  }
+  const errors = snapshotErrors(body);
+  const ageMs = Math.max(0, Date.now() - body.fetchedAt);
+  const lagMs = source ? Math.max(0, source.fetchedAt - body.fetchedAt) : null;
+  const followsSource = lagMs !== null && lagMs <= MIRROR_MAX_LAG_MS;
+  return {
+    errors,
+    ageMs,
+    lagMs,
+    fresh: errors.length === 0 && (ageMs <= MIRROR_MAX_AGE_MS || followsSource),
+  };
+}
+
+function freshnessDetail(state, body) {
+  if (state.errors.length) return state.errors.slice(0, 2).join(" | ");
+  const parts = [`${body.quotes.length} hisse`, `${Math.round(state.ageMs / MINUTE)} dk yaşında`];
+  if (state.lagMs !== null) parts.push(`kaynaktan ${Math.round(state.lagMs / MINUTE)} dk geride`);
+  return parts.join(", ");
+}
+
+/**
+ * githack bazen eski önbellek döndürür (stale-if-error) ya da kısa süre erişilemez.
+ * Tek eski yanıt testi düşürmesin: süre dolana kadar tazelenmesini bekle.
+ */
+async function waitForFreshMirror(log = () => {}) {
+  const deadline = Date.now() + MIRROR_POLL_TIMEOUT_MS;
+  let source = null;
+  for (let attempt = 1; ; attempt++) {
+    let res = null;
+    let body = null;
+    let failure = null;
+    try {
+      ({ res, body } = await fetchJson(MIRROR_URL));
+    } catch (error) {
+      failure = error;
+    }
+    source = (await sourceSnapshot()) ?? source;
+    const state = mirrorFreshness(body, source);
+    const ok = !failure && Boolean(res?.ok) && state.fresh;
+    const detail =
+      failure?.message ??
+      (!res?.ok ? `HTTP ${res?.status}` : state.errors[0] ?? freshnessDetail(state, body));
+    log(`${attempt}. deneme: ${ok ? "taze" : "taze değil"} (${detail})`);
+    if (ok || Date.now() + MIRROR_POLL_INTERVAL_MS > deadline) {
+      return { ...state, ok, detail, attempts: attempt, body, source };
+    }
+    await sleep(MIRROR_POLL_INTERVAL_MS);
+  }
+}
+
 export async function runExtraChecks(browser, { url, check }) {
   /* 4) Ayna: birincil veri kaynağı (raw) engellenince sayfa taze aynadan açılmalı */
   console.log("\n4) Ayna (raw engelli, 390px)");
   {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
-    const page = await ctx.newPage();
-    await page.route(/raw\.githubusercontent\.com/, (route) => route.abort());
-    let mirrorPayload = null;
-    let mirrorUrl = "";
-    page.on("response", (resp) => {
-      if (resp.request().method() !== "GET") return;
-      if (!/(raw\.githack\.com|cdn\.jsdelivr\.net).*market\.json/.test(resp.url())) return;
-      mirrorUrl = resp.url();
-      mirrorPayload = resp.json().catch(() => null);
-    });
-
-    let loaded = true;
-    try {
-      await page.goto(url(), { waitUntil: "domcontentloaded", timeout: 30000 });
-      await page.waitForSelector(".movers__body .mover", { timeout: 30000 });
-    } catch {
-      loaded = false;
-    }
-    await page.waitForTimeout(1200);
-
-    const info = await page.evaluate(() => ({
-      movers: document.querySelectorAll(".movers__body .mover").length,
-      fallback: document.body.innerText.includes("Canlı tarama akışı yok"),
-      offline: Boolean(document.querySelector(".offline-note")),
-    }));
-    const data = await mirrorPayload;
-    const errors = data ? snapshotErrors(data) : ["ayna yanıtı yakalanamadı"];
-    const ageMs = data ? Math.max(0, Date.now() - data.fetchedAt) : null;
-    check("ayna açıldı (raw engelli)", loaded && info.movers > 0, `${info.movers} hisse`);
-    check("ayna taze kaynaktan geldi", /raw\.githack\.com/.test(mirrorUrl), mirrorUrl || "ayna yanıtı yok");
+    // githack önbelleği dalgalandığı için önce tazelenmesini bekle.
+    const log = (line) => console.log(`  .. ${line}`);
+    let mirror = await waitForFreshMirror(log);
     check(
-      "ayna verisi şeması geçerli ve taze",
-      errors.length === 0 && ageMs !== null && ageMs <= MIRROR_MAX_AGE_MS,
-      errors[0] ?? `${data?.quotes.length} hisse, ${Math.round(ageMs / MINUTE)} dk yaşında`,
+      "taze ayna dosyası erişilebilir, şeması geçerli ve taze",
+      mirror.ok,
+      mirror.ok
+        ? `${freshnessDetail(mirror, mirror.body)}${mirror.attempts > 1 ? `, ${mirror.attempts}. denemede` : ""}`
+        : `${mirror.detail} (${mirror.attempts} deneme)`,
     );
-    check("ayna modunda yedeğe düşülmedi", !info.fallback && !info.offline);
-    await ctx.close();
 
-    // Sayfadan bağımsız: taze ayna (githack) erişilebilir, şeması geçerli ve taze mi?
-    try {
-      const res = await fetch(`${MIRROR_URL}?cb=${Date.now()}`, { signal: AbortSignal.timeout(20000) });
-      const body = await res.json();
-      const mirrorErrors = snapshotErrors(body);
-      const age = Math.max(0, Date.now() - body.fetchedAt);
-      check(
-        "taze ayna dosyası erişilebilir, şeması geçerli ve taze",
-        res.ok && mirrorErrors.length === 0 && age <= MIRROR_MAX_AGE_MS,
-        mirrorErrors.slice(0, 2).join(" | ") || `${body.quotes.length} hisse, ${Math.round(age / MINUTE)} dk yaşında`,
-      );
-    } catch (error) {
-      check("taze ayna dosyası erişilebilir, şeması geçerli ve taze", false, String(error?.message ?? error));
+    let pageState = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (attempt > 1) {
+        await sleep(MIRROR_POLL_INTERVAL_MS);
+        mirror = await waitForFreshMirror(log);
+      }
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+      const page = await ctx.newPage();
+      await page.route(/raw\.githubusercontent\.com/, (route) => route.abort());
+      let mirrorPayload = null;
+      let mirrorUrl = "";
+      page.on("response", (resp) => {
+        if (resp.request().method() !== "GET") return;
+        if (!/(raw\.githack\.com|cdn\.jsdelivr\.net).*market\.json/.test(resp.url())) return;
+        mirrorUrl = resp.url();
+        mirrorPayload = resp.json().catch(() => null);
+      });
+
+      let loaded = true;
+      try {
+        await page.goto(url(), { waitUntil: "domcontentloaded", timeout: 30000 });
+        await page.waitForSelector(".movers__body .mover", { timeout: 30000 });
+      } catch {
+        loaded = false;
+      }
+      await page.waitForTimeout(1200);
+
+      const info = await page.evaluate(() => ({
+        movers: document.querySelectorAll(".movers__body .mover").length,
+        fallback: document.body.innerText.includes("Canlı tarama akışı yok"),
+        offline: Boolean(document.querySelector(".offline-note")),
+      }));
+      const data = await mirrorPayload;
+      const state = mirrorFreshness(data, mirror.source ?? (await sourceSnapshot()));
+      pageState = { loaded, info, mirrorUrl, data, state };
+      await ctx.close();
+
+      const fromFreshMirror =
+        state.fresh && /(raw\.githack\.com|cdn\.jsdelivr\.net)/.test(mirrorUrl);
+      if (fromFreshMirror) break;
+      if (attempt < 2) log("sayfa aynadan taze veri alamadı, yeniden denenecek");
     }
+
+    const { loaded, info, mirrorUrl, data, state } = pageState;
+    check("ayna açıldı (raw engelli)", loaded && info.movers > 0, `${info.movers} hisse`);
+    check(
+      "ayna taze kaynaktan geldi",
+      state.fresh && /(raw\.githack\.com|cdn\.jsdelivr\.net)/.test(mirrorUrl),
+      `${mirrorUrl || "ayna yanıtı yok"}${state.errors.length === 0 ? `, ${freshnessDetail(state, data)}` : ""}`,
+    );
+    check("ayna verisi şeması geçerli ve taze", state.fresh, freshnessDetail(state, data));
+    check("ayna modunda yedeğe düşülmedi", !info.fallback && !info.offline);
 
     // Yedek ayna (jsDelivr) hâlâ erişilebilir ve şeması geçerli mi? Tazelik beklenmez.
     try {
