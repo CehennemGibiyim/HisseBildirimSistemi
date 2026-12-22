@@ -1,6 +1,6 @@
 "use client";
 
-import { EXCHANGE_LABELS } from "@/lib/exchanges";
+import { MARKET_GROUPS, marketLabel } from "@/lib/markets";
 import { fmtClock, timeAgo } from "@/lib/format";
 import { MODE_LABELS } from "@/lib/signals";
 import type { BaselineMode, ExchangeCount } from "@/lib/types";
@@ -59,6 +59,7 @@ export default function TopBar({
   const live = useMarketSession(hasMarket);
   const openNow = live?.isOpen ?? sessionOpen;
   const labelNow = live?.label ?? sessionLabel;
+  const counts = new Map(exchanges.map((item) => [item.code, item.count]));
 
   return (
     <>
@@ -83,7 +84,7 @@ export default function TopBar({
         <div className="topbar__status">
           <span className={`session ${openNow ? "session--open" : "session--closed"}`}>
             <i className="session__dot" />
-            {labelNow}
+            ABD · {labelNow}
           </span>
           {mounted && lastUpdated ? <span className="topbar__age">veri {timeAgo(lastUpdated)}</span> : null}
           <span className="topbar__clock">
@@ -99,11 +100,19 @@ export default function TopBar({
               onChange={(event) => changeExchange(event.target.value)}
               aria-label="Piyasa seçimi"
             >
-              {(exchanges.length ? exchanges : [{ code: "ALL", count: 0 }]).map((item) => (
-                <option value={item.code} key={item.code}>
-                  {EXCHANGE_LABELS[item.code] ?? item.code}
-                  {item.count > 0 ? ` (${item.count.toLocaleString("tr-TR")})` : ""}
-                </option>
+              <option value="ALL">{marketLabel("ALL")}{counts.get("ALL") ? ` (${counts.get("ALL")!.toLocaleString("tr-TR")})` : ""}</option>
+              {MARKET_GROUPS.map((group) => (
+                <optgroup label={group.region} key={group.region}>
+                  {group.markets.map((market) => {
+                    const count = counts.get(market.code) ?? 0;
+                    return (
+                      <option value={market.code} key={market.code}>
+                        {market.label}
+                        {count > 0 ? ` (${count.toLocaleString("tr-TR")})` : ""}
+                      </option>
+                    );
+                  })}
+                </optgroup>
               ))}
             </select>
           </label>

@@ -33,7 +33,7 @@ function SignalCard({
     <button
       type="button"
       className={`signal signal--${signal.severity}${selected ? " is-selected" : ""}`}
-      onClick={() => onSelect(signal.symbol)}
+      onClick={() => onSelect(signal.key)}
     >
       <div className="signal__top">
         <div className="signal__id">
@@ -50,7 +50,7 @@ function SignalCard({
       <div className="signal__meta">
         <span>{TRIGGER_LABELS[signal.trigger]}</span>
         <span className="signal__dot" />
-        <span>{fmtPrice(signal.price)}</span>
+        <span>{fmtPrice(signal.price, signal.currency)}</span>
         <span className="signal__dot" />
         <span className="signal__age">{timeAgo(signal.detectedAt)}</span>
         {signal.streak >= 2 && <span className="streak">{streakLabel(signal.streak)}</span>}
@@ -76,7 +76,7 @@ function SignalCard({
       <div className="signal__foot">
         <RangeBar pos={signal.rangePos} hot />
         <span className="signal__range-label">
-          {fmtPrice(signal.dayLow)} – {fmtPrice(signal.dayHigh)}
+          {fmtPrice(signal.dayLow, signal.currency)} – {fmtPrice(signal.dayHigh, signal.currency)}
         </span>
         <span className="signal__hint">grafik →</span>
       </div>
@@ -111,7 +111,7 @@ export default function SignalRadar({ signals, near, threshold, mode, selected, 
           </div>
         ) : (
           signals.map((signal) => (
-            <SignalCard key={signal.id} signal={signal} selected={selected === signal.symbol} onSelect={onSelect} />
+            <SignalCard key={signal.id} signal={signal} selected={selected === signal.key} onSelect={onSelect} />
           ))
         )}
       </div>
@@ -122,7 +122,7 @@ export default function SignalRadar({ signals, near, threshold, mode, selected, 
           {near.map((signal) => {
             const progress = Math.min(100, Math.max(0, (signal.triggerPct / threshold) * 100));
             return (
-              <button key={signal.id} type="button" className="near__row" onClick={() => onSelect(signal.symbol)}>
+              <button key={signal.id} type="button" className="near__row" onClick={() => onSelect(signal.key)}>
                 <span className="near__sym">{signal.symbol}</span>
                 <span className="near__bar">
                   <span className="near__fill" style={{ width: `${progress}%` }} />

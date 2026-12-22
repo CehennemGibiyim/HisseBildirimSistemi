@@ -38,13 +38,14 @@ export default function HeroPanel({
   const { toggle, has } = useWatchlist();
   const watched = has(selected);
   const exchange = quote?.exchange ?? signal?.exchange ?? "NASDAQ";
+  const currency = quote?.currency ?? signal?.currency ?? "USD";
 
   return (
     <section className="panel panel--hero">
       <div className="hero__head">
         <div className="hero__id">
           <div className="hero__symbol-row">
-            <h2>{quote?.symbol ?? selected}</h2>
+            <h2>{quote?.symbol ?? "—"}</h2>
             {quote && <span className="tag tag--sector">{quote.sector}</span>}
             <span className="tag">{exchange}</span>
             {signal && (
@@ -66,10 +67,10 @@ export default function HeroPanel({
         </div>
 
         <div className="hero__price">
-          <span className="hero__last">{quote ? fmtPrice(quote.price) : "—"}</span>
+          <span className="hero__last">{quote ? fmtPrice(quote.price, currency) : "—"}</span>
           <span className={`hero__chg ${pctClass(change)}`}>
             {quote ? fmtPct(change) : "—"}
-            <em>{quote ? fmtSigned(delta) : ""}</em>
+            <em>{quote ? fmtSigned(delta, currency) : ""}</em>
           </span>
           <span className="hero__updated">
             {quote && mounted ? `son tick ${timeAgo(quote.updatedAt)}` : "canlı akış"}
@@ -80,16 +81,16 @@ export default function HeroPanel({
       <div className="hero__metrics">
         <div className="metric">
           <span>Açılış</span>
-          <strong>{quote ? fmtPrice(quote.open) : "—"}</strong>
+          <strong>{quote ? fmtPrice(quote.open, currency) : "—"}</strong>
         </div>
         <div className="metric">
           <span>Önceki kapanış</span>
-          <strong>{quote ? fmtPrice(quote.prevClose) : "—"}</strong>
+          <strong>{quote ? fmtPrice(quote.prevClose, currency) : "—"}</strong>
         </div>
         <div className="metric">
           <span>Gün aralığı</span>
           <strong className="metric__range">
-            {quote ? `${fmtPrice(quote.low)} – ${fmtPrice(quote.high)}` : "—"}
+            {quote ? `${fmtPrice(quote.low, currency)} – ${fmtPrice(quote.high, currency)}` : "—"}
           </strong>
         </div>
         <div className="metric">
@@ -98,7 +99,7 @@ export default function HeroPanel({
         </div>
         <div className="metric">
           <span>Piyasa değeri</span>
-          <strong>{quote ? fmtMarketCap(quote.marketCap) : "—"}</strong>
+          <strong>{quote ? fmtMarketCap(quote.marketCap, currency) : "—"}</strong>
         </div>
       </div>
 
@@ -141,12 +142,12 @@ export default function HeroPanel({
       </div>
 
       <PriceChart
-        symbol={selected}
+        symbol={quote?.symbol ?? ""}
         exchange={exchange}
         range={range}
         threshold={threshold}
         livePrice={quote?.price ?? null}
-        currency="USD"
+        currency={currency}
       />
     </section>
   );

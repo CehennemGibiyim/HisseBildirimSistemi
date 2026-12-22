@@ -26,14 +26,14 @@ export default function TickerStrip({ quotes, onSelect }: Props) {
           <div className="ticker__row" key={copy} aria-hidden={copy === 1}>
             {items.map((quote) => (
               <button
-                key={`${copy}-${quote.symbol}`}
+                key={`${copy}-${quote.key}`}
                 type="button"
                 className="ticker__item"
-                onClick={() => onSelect(quote.symbol)}
+                onClick={() => onSelect(quote.key)}
                 tabIndex={copy === 1 ? -1 : 0}
               >
                 <span className="ticker__sym">{quote.symbol}</span>
-                <span className="ticker__price">{fmtPrice(quote.price)}</span>
+                <span className="ticker__price">{fmtPrice(quote.price, quote.currency)}</span>
                 <span className={`ticker__chg ${pctClass(quote.changePct)}`}>{fmtPct(quote.changePct, 1)}</span>
               </button>
             ))}
