@@ -56,6 +56,8 @@ BASE_PATH=/HisseBildirimSistemi NEXT_PUBLIC_BASE_PATH=/HisseBildirimSistemi npm 
 - `main` dalına yapılan her push `Web sürümünü yayınla` iş akışını tetikler: statik derleme → GitHub Pages.
 - Pages kaynağı **GitHub Actions** olarak ayarlıdır (Settings → Pages → Source: GitHub Actions).
 - Anlık görüntüyü elle tazelemek için Actions → `Tarama anlık görüntüsü` → *Run workflow*.
+- `data` dalının geçmişi tek commit'te tutulur; her tarama kök commit'i günceller. Gerekirse `Veri geçmişi bakımı`
+  iş akışı eski commit'leri budayıp dalı yeniden tek commit'e indirir (veri aynen korunur).
 - GitHub, 60 gün hareket olmayan depoların zamanlanmış iş akışlarını durdurabilir; panel bu durumda yedek görüntüyle
   açılır, akışı geri getirmek için iş akışını bir kez elle çalıştırmak yeterlidir.
 
