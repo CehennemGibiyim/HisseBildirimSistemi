@@ -3,7 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { fmtPct, fmtPrice, pctClass } from "@/lib/format";
 import type { ScanQuote } from "@/lib/types";
-import { usePortfolio } from "@/lib/watchlist";
+import { usePortfolio } from "@/lib/portfolio";
 
 interface Props {
   quotes: ScanQuote[];
@@ -11,14 +11,17 @@ interface Props {
 }
 
 export default function PortfolioPanel({ quotes, onSelect }: Props) {
-  const { positions, add, remove } = usePortfolio();
+  const { positions, loading, error, add, remove } = usePortfolio();
   const [symbol, setSymbol] = useState("");
   const [shares, setShares] = useState("");
   const [cost, setCost] = useState("");
 
   const prices = useMemo(() => {
+    // Aynı kod dünya taramasında birden çok borsada olabilir; ABD listelemesi yeğlenir.
     const map = new Map<string, number>();
-    for (const quote of quotes) map.set(quote.symbol, quote.price);
+    for (const quote of quotes) {
+      if (!map.has(quote.symbol) || quote.market === "america") map.set(quote.symbol, quote.price);
+    }
     return map;
   }, [quotes]);
 
@@ -39,7 +42,7 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
   const pl = totalValue - totalCost;
   const plPct = hasPriced ? (pl / totalCost) * 100 : 0;
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const ticker = symbol.trim().toUpperCase();
     const shareCount = Number(shares.replace(",", "."));
@@ -47,7 +50,8 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
     if (!ticker || !Number.isFinite(shareCount) || shareCount <= 0 || !Number.isFinite(unitCost) || unitCost <= 0) {
       return;
     }
-    add({ symbol: ticker, shares: shareCount, cost: unitCost });
+    const saved = await add({ symbol: ticker, shares: shareCount, cost: unitCost });
+    if (!saved) return;
     setSymbol("");
     setShares("");
     setCost("");
@@ -59,14 +63,26 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
         <div>
           <h2 className="panel__title">Portföy</h2>
           <p className="panel__sub">
-            {positions.length ? `${positions.length} pozisyon · tarayıcıda saklanır` : "Maliyet gir, kâr/zararı izle"}
+            {loading
+              ? "Portföy yükleniyor…"
+              : positions.length
+                ? `${positions.length} pozisyon · Postgres'te saklanır`
+                : "Maliyet gir, kâr/zararı izle"}
           </p>
         </div>
         {hasPriced && <span className={`portfolio__pl ${pctClass(plPct)}`}>{fmtPct(plPct, 1)}</span>}
       </header>
 
       <div className="portfolio__body">
-        {positions.length === 0 && (
+        {loading && <p className="portfolio__empty">Portföy kayıtları yükleniyor…</p>}
+
+        {error && (
+          <p className="portfolio__empty" role="alert">
+            {error}
+          </p>
+        )}
+
+        {!loading && !error && positions.length === 0 && (
           <p className="portfolio__empty">
             Aşağıdan sembol, adet ve ortalama maliyet ekle. Değerleme her taramada canlı fiyatla güncellenir.
           </p>
@@ -92,7 +108,7 @@ export default function PortfolioPanel({ quotes, onSelect }: Props) {
                 type="button"
                 className="portfolio__remove"
                 aria-label={`${position.symbol} pozisyonunu sil`}
-                onClick={() => remove(position.symbol)}
+                onClick={() => void remove(position.symbol)}
               >
                 ×
               </button>
