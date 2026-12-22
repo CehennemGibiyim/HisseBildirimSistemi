@@ -25,7 +25,7 @@ const mono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Borsa Sinyal Radarı · ABD hisseleri %20+ hareket ve haber analizi",
   description:
-    "NASDAQ, NYSE ve AMEX hisselerini canlı tarar, haber duyarlılığını analiz eder ve %20 ve üzeri artışları anlık bildirim ve grafikle sunar.",
+    "NASDAQ, NYSE, AMEX, OTC ve CBOE dahil tüm ABD borsalarındaki hisseleri canlı tarar, haber duyarlılığını analiz eder ve %20 ve üzeri artışları anlık bildirim ve grafikle sunar.",
   applicationName: "Borsa Sinyal Radarı",
   manifest: `${BASE}/manifest.webmanifest`,
   icons: {
@@ -39,7 +39,6 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
 };
-
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="tr" className={`${sans.variable} ${mono.variable}`}>
