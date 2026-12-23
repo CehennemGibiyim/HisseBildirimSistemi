@@ -144,17 +144,22 @@ try {
       picker.exists && picker.options.includes("ALL") && picker.options.length >= 2,
       picker.options.join(", ") || "seçici yok",
     );
-    if (picker.exists && picker.options.length >= 2) {
-      const target = picker.options.includes("OTC") ? "OTC" : picker.options[1];
+    check(
+      "piyasa seçici ABD dışı piyasaları da sunar",
+      picker.options.includes("turkey") && picker.options.includes("germany"),
+      `${picker.options.length} seçenek`,
+    );
+    if (picker.exists && picker.options.includes("turkey")) {
+      const target = "turkey";
       let switched = true;
       try {
         await page.selectOption('select[aria-label="Piyasa seçimi"]', target);
         await page.waitForFunction(
-          (code) => {
+          () => {
             const sub = document.querySelector(".panel--movers .panel__sub")?.textContent ?? "";
-            return sub.includes(code) && !sub.includes("ABD hissesi");
+            return sub.includes("Türkiye") && !sub.includes("dünya");
           },
-          target,
+          undefined,
           { timeout: 20000 },
         );
       } catch {
@@ -165,7 +170,7 @@ try {
         movers: document.querySelectorAll(".movers__body .mover").length,
       }));
       check(
-        `piyasa seçimi (${target}) listeyi süzer`,
+        `piyasa seçimi (Türkiye) listeyi süzer`,
         switched && filtered.movers > 0,
         `${filtered.movers} hisse · ${filtered.sub}`,
       );
