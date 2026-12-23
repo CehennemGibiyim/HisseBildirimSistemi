@@ -10,7 +10,7 @@ import StatsRow from "./StatsRow";
 import TopBar from "./TopBar";
 import SignalRadar from "./SignalRadar";
 import TickerStrip from "./TickerStrip";
-import { EXCHANGES } from "@/lib/exchanges";
+import { MARKETS } from "@/lib/markets";
 import { fmtPct, fmtPrice, timeAgo } from "@/lib/format";
 import { TRIGGER_LABELS } from "@/lib/signals";
 import { buildSnapshotMarket, loadSnapshot } from "@/lib/snapshot";
@@ -40,7 +40,7 @@ export default function Dashboard() {
   const [threshold, setThreshold] = useState(20);
   const [mode, setMode] = useState<BaselineMode>("day");
   const [exchange, setExchange] = useState("ALL");
-  const [selected, setSelected] = useState("NVDA");
+  const [selected, setSelected] = useState("NASDAQ:NVDA");
   const [range, setRange] = useState<ChartRange>("1d");
 
   const [newsMap, setNewsMap] = useState<Record<string, NewsItem[]>>({});
@@ -144,16 +144,16 @@ export default function Dashboard() {
           const notification = new Notification(
             `${signal.symbol} ${fmtPct(signal.triggerPct)} · ${TRIGGER_LABELS[signal.trigger]}`,
             {
-              body: `${signal.name}\n${fmtPrice(signal.price)} · Sinyal gücü ${signal.strength}/100${
+              body: `${signal.name}\n${fmtPrice(signal.price, signal.currency)} · Sinyal gücü ${signal.strength}/100${
                 signal.headline ? `\n${signal.headline.title}` : ""
               }`,
-              tag: `${signal.symbol}-${signal.trigger}`,
+              tag: `${signal.key}-${signal.trigger}`,
               silent: true,
             },
           );
           notification.onclick = () => {
             window.focus();
-            setSelected(signal.symbol);
+            setSelected(signal.key);
             notification.close();
           };
         } catch {
@@ -225,7 +225,7 @@ export default function Dashboard() {
 
       // İlk yüklemede veya eşik/ölçüt değişiminde mevcut sinyaller sessizce işaretlenir.
       if (firstLoadRef.current || suppressRef.current) {
-        for (const signal of data.market.signals) firedRef.current.set(`${signal.symbol}:${signal.trigger}`, now);
+        for (const signal of data.market.signals) firedRef.current.set(`${signal.key}:${signal.trigger}`, now);
         firstLoadRef.current = false;
         suppressRef.current = false;
         persistFired();
@@ -234,7 +234,7 @@ export default function Dashboard() {
 
       const fresh: Signal[] = [];
       for (const signal of data.market.signals) {
-        const key = `${signal.symbol}:${signal.trigger}`;
+        const key = `${signal.key}:${signal.trigger}`;
         const last = firedRef.current.get(key) ?? 0;
         if (now - last > ALERT_COOLDOWN_MS) {
           firedRef.current.set(key, now);
@@ -278,23 +278,23 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!market) return;
-    for (const quote of market.quotes) lastQuotesRef.current.set(quote.symbol, quote);
+    for (const quote of market.quotes) lastQuotesRef.current.set(quote.key, quote);
   }, [market]);
 
   const selectedQuote = useMemo<ScanQuote | null>(
-    () => quotes.find((quote) => quote.symbol === selected) ?? lastQuotesRef.current.get(selected) ?? null,
+    () => quotes.find((quote) => quote.key === selected) ?? lastQuotesRef.current.get(selected) ?? null,
     [quotes, selected],
   );
 
   const selectedSignal = useMemo<Signal | null>(
-    () => signals.find((signal) => signal.symbol === selected) ?? null,
+    () => signals.find((signal) => signal.key === selected) ?? null,
     [signals, selected],
   );
 
   useEffect(() => {
     if (pickedRef.current || !market) return;
     const candidate = market.signals[0] ?? market.quotes[0];
-    if (candidate) setSelected(candidate.symbol);
+    if (candidate) setSelected(candidate.key);
     pickedRef.current = true;
   }, [market]);
 
@@ -395,7 +395,7 @@ export default function Dashboard() {
             onRange={setRange}
           />
 
-          <NewsFeed symbol={selected} items={newsMap[selected] ?? []} loading={newsLoading} />
+          <NewsFeed symbol={selectedQuote?.symbol ?? ""} items={newsMap[selected] ?? []} loading={newsLoading} />
         </div>
 
         <aside className="col col--side">
@@ -425,8 +425,8 @@ export default function Dashboard() {
 
       <footer className="footer">
         <span>
-          Tarama: TradingView ABD borsa tarayıcısı ({EXCHANGES.join(", ")}) · GitHub Actions ile 2 dk'da bir tazelenen
-          anlık görüntü · Grafik: TradingView · veriler gecikmeli olabilir
+          Tarama: TradingView dünya borsa tarayıcısı ({MARKETS.length} ülke piyasası) · GitHub Actions ile 2 dk'da bir
+          tazelenen anlık görüntü · Grafik: TradingView · veriler gecikmeli olabilir
         </span>
         <span className="footer__warn">Yatırım tavsiyesi değildir. Sinyaller fiyat hareketine ve haber tonuna dayanır.</span>
       </footer>
