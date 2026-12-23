@@ -4,7 +4,16 @@ import { healthOf, isNewerScan, reportScanHealth } from "./scan-health";
 import { marketSession } from "./session";
 import { scoreHeadline } from "./sentiment";
 import { buildQuotes, buildSignals } from "./signals";
-import type { BaselineMode, ExchangeCount, MarketResponse, NewsItem, ScanRow } from "./types";
+import type {
+  BaselineMode,
+  ExchangeCount,
+  LedgerEntry,
+  LedgerOutcome,
+  MarketResponse,
+  NewsItem,
+  ScanRow,
+  SignalLedger,
+} from "./types";
 
 /** GitHub Actions'ın 2 dakikada bir tazelediği tarama anlık görüntüsü. */
 export interface SnapshotHeadline {
@@ -25,6 +34,8 @@ export interface Snapshot {
   marketCounts?: Record<string, number>;
   quotes: ScanRow[];
   news: Record<string, SnapshotHeadline[]>;
+  /** Sinyal isabet defteri özeti (veri dosyasında yoksa tanımsız). */
+  ledger?: SignalLedger;
 }
 
 export interface SnapshotMarket {
@@ -69,6 +80,51 @@ const UI_QUOTE_LIMIT = 120;
 function num(value: unknown): number {
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function ledgerOutcome(raw: unknown): LedgerOutcome {
+  const source = (raw ?? {}) as Partial<LedgerOutcome>;
+  return {
+    count: num(source.count),
+    avgPct: num(source.avgPct),
+    medianPct: num(source.medianPct),
+    hitRatePct: num(source.hitRatePct),
+  };
+}
+
+function normalizeLedger(raw: unknown): SignalLedger | null {
+  const source = raw as Partial<SignalLedger> | undefined;
+  if (!source || typeof source !== "object" || !Array.isArray(source.entries)) return null;
+  const entries: LedgerEntry[] = [];
+  for (const item of source.entries) {
+    const entry = item as Partial<LedgerEntry>;
+    if (!entry || typeof entry.key !== "string" || typeof entry.symbol !== "string") continue;
+    const price = num(entry.price);
+    const firedAt = num(entry.firedAt);
+    if (price <= 0 || firedAt <= 0) continue;
+    entries.push({
+      key: entry.key,
+      symbol: entry.symbol,
+      name: typeof entry.name === "string" ? entry.name : entry.symbol,
+      exchange: typeof entry.exchange === "string" ? entry.exchange : "",
+      currency: typeof entry.currency === "string" ? entry.currency : "USD",
+      market: typeof entry.market === "string" ? entry.market : "",
+      day: typeof entry.day === "string" ? entry.day : "",
+      firedAt,
+      price,
+      changePct: num(entry.changePct),
+      dayPct: typeof entry.dayPct === "number" && Number.isFinite(entry.dayPct) ? entry.dayPct : null,
+      weekPct: typeof entry.weekPct === "number" && Number.isFinite(entry.weekPct) ? entry.weekPct : null,
+    });
+  }
+  return {
+    updatedAt: num(source.updatedAt),
+    minChange: num(source.minChange) || 20,
+    total: num(source.total) || entries.length,
+    day: ledgerOutcome(source.day),
+    week: ledgerOutcome(source.week),
+    entries,
+  };
 }
 
 function normalize(snapshot: Snapshot): Snapshot | null {
@@ -133,6 +189,7 @@ function normalize(snapshot: Snapshot): Snapshot | null {
     marketCounts: snapshot.marketCounts,
     quotes,
     news,
+    ledger: normalizeLedger(snapshot.ledger) ?? undefined,
   };
 }
 
@@ -332,6 +389,7 @@ export function buildSnapshotMarket(
       exchanges: marketCounts(snapshot),
       serverTime: Date.now(),
       dataTime: snapshot.fetchedAt,
+      ledger: snapshot.ledger ?? null,
     },
     news,
     source: "live",

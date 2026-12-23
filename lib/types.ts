@@ -84,6 +84,43 @@ export interface Signal {
   updatedAt: number;
 }
 
+export interface LedgerOutcome {
+  /** Ölçümü tamamlanan sinyal sayısı. */
+  count: number;
+  avgPct: number;
+  medianPct: number;
+  /** Getirisi sıfırın üzerinde kalan sinyallerin yüzdesi. */
+  hitRatePct: number;
+}
+
+export interface LedgerEntry {
+  key: string;
+  symbol: string;
+  name: string;
+  exchange: string;
+  currency: string;
+  market: string;
+  /** Sinyal günü (New York takvimi, YYYY-MM-DD). */
+  day: string;
+  firedAt: number;
+  price: number;
+  changePct: number;
+  /** Sonraki gün getirisi (%); ölçüm bekliyorsa null. */
+  dayPct: number | null;
+  /** Sonraki hafta getirisi (%); ölçüm bekliyorsa null. */
+  weekPct: number | null;
+}
+
+/** Sinyal isabet defteri: sunucuda tutulan sinyal kayıtlarının panel özeti. */
+export interface SignalLedger {
+  updatedAt: number;
+  minChange: number;
+  total: number;
+  day: LedgerOutcome;
+  week: LedgerOutcome;
+  entries: LedgerEntry[];
+}
+
 export interface MarketSession {
   isOpen: boolean;
   label: string;
@@ -112,6 +149,8 @@ export interface MarketResponse {
   serverTime: number;
   /** Tarama anlık görüntüsünün üretildiği an (ms). */
   dataTime: number;
+  /** Sinyal isabet defteri; veri dosyasında yoksa null. */
+  ledger: SignalLedger | null;
 }
 
 export interface NewsResponse {
