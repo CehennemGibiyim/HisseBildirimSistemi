@@ -43,8 +43,8 @@ export default function LedgerPanel({ ledger, selected, onSelect }: Props) {
         <div>
           <h2 className="panel__title">Sinyal İsabet Defteri</h2>
           <p className="panel__sub">
-            Günlük %{minChange} üzeri her hareket kaydedilir; getiri, sinyalden 1 gün ve 7 gün sonraki ilk fiyatla
-            ölçülür.
+            Günlük %{minChange}–%100 arası hareketler kaydedilir; ince piyasa ve tezgah üstü listeler elenir, aynı
+            şirket günde bir kez girer. Getiri, sinyalden 1 gün ve 7 gün sonraki ilk fiyatla ölçülür.
           </p>
         </div>
         {ledger && ledger.total > 0 ? <span className="panel__hint">son {ledger.total} kayıt</span> : null}
