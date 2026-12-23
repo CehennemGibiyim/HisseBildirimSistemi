@@ -6,6 +6,12 @@
  */
 
 export const LEDGER_MIN_CHANGE = 20;
+/** %100 üzeri hareket deftere girmez: bölünme/birleşme ve veri hatası baskın gelir. */
+export const LEDGER_MAX_CHANGE = 100;
+/** Tur hacmi bu sayının altındaki satır ince piyasa sayılır ve deftere girmez. */
+export const LEDGER_MIN_VOLUME = 1000;
+/** Tezgah üstü fiyatlar gerçek borsa kotasyonu değil; deftere girmez. */
+export const LEDGER_BLOCKED_EXCHANGES = ["OTC"];
 export const DAY_MS = 24 * 3_600_000;
 export const WEEK_MS = 7 * DAY_MS;
 /** Kayıtlar en fazla 10 gün tutulur; haftalık ölçüm 7. günde tamamlanır. */
@@ -28,6 +34,48 @@ export function newYorkDay(ts) {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date(ts));
+}
+
+/** Aynı şirketi farklı borsalarda tek kayda indirmek için adı sadeleştirir. */
+export function companyId(entry) {
+  const name = String(entry.name ?? entry.symbol ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return name || String(entry.symbol ?? "").toUpperCase();
+}
+
+/**
+ * Satır deftere girebilir mi?
+ * Eşiğin altı, %100 üzeri aşırı hareket, tezgah üstü ve ince piyasa listeleri elenir.
+ */
+export function ledgerEligible(row) {
+  if (!(row.price > 0)) return false;
+  if (!(row.changePct >= LEDGER_MIN_CHANGE)) return false;
+  if (!(row.changePct <= LEDGER_MAX_CHANGE)) return false;
+  if (LEDGER_BLOCKED_EXCHANGES.includes(String(row.exchange ?? "").toUpperCase())) return false;
+  if (!(Number(row.volume) >= LEDGER_MIN_VOLUME)) return false;
+  return true;
+}
+
+/**
+ * Defterdeki saçma kayıtları ayıklar: %100 üzeri hareket, tezgah üstü satır ve
+ * aynı şirketin aynı günkü ikinci borsa kaydı silinir. İlk kayıt tutulur.
+ */
+function cleanEntries(entries) {
+  const kept = [];
+  const seen = new Set();
+  for (const entry of [...entries].sort((a, b) => a.firedAt - b.firedAt)) {
+    if (!(entry.changePct <= LEDGER_MAX_CHANGE)) continue;
+    if (LEDGER_BLOCKED_EXCHANGES.includes(String(entry.exchange ?? "").toUpperCase())) continue;
+    const id = `${companyId(entry)}|${entry.day}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    kept.push(entry);
+  }
+  return kept;
 }
 
 function changeOf(price, base) {
@@ -95,14 +143,25 @@ export function updateLedger(existingRaw, rows, { now, prices = new Map() } = {}
   const entries = ledger.entries;
   const day = newYorkDay(now);
 
-  // 1) Bu turda eşiği aşan yeni sinyalleri kaydet (aynı hisse aynı gün bir kez).
+  // 0) Defterde kalmış saçma kayıtları temizle (eski sürümün yazdıkları).
+  const clean = cleanEntries(entries);
+  entries.length = 0;
+  entries.push(...clean);
+
+  // 1) Bu turda eşiği aşan yeni sinyalleri kaydet.
+  // Aynı hisse ve aynı şirket gün içinde bir kez girer; en yüksek cirolu liste tutulur.
   const seen = new Set(entries.map((entry) => `${entry.key}|${entry.day}`));
-  for (const row of rows) {
-    if (!(row.changePct >= LEDGER_MIN_CHANGE) || !(row.price > 0)) continue;
+  const seenCompany = new Set(entries.map((entry) => `${companyId(entry)}|${entry.day}`));
+  const candidates = rows
+    .filter(ledgerEligible)
+    .sort((a, b) => b.price * Number(b.volume) - a.price * Number(a.volume));
+  for (const row of candidates) {
     const key = row.key ?? `${row.exchange}:${row.symbol}`;
     const id = `${key}|${day}`;
-    if (seen.has(id)) continue;
+    const company = `${companyId({ name: row.name, symbol: row.symbol })}|${day}`;
+    if (seen.has(id) || seenCompany.has(company)) continue;
     seen.add(id);
+    seenCompany.add(company);
     entries.push({
       key,
       symbol: row.symbol,
