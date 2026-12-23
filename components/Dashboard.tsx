@@ -5,6 +5,7 @@ import MoversTable from "./MoversTable";
 import OfflineNotice from "./OfflineNotice";
 import NewsFeed from "./NewsFeed";
 import HeroPanel from "./HeroPanel";
+import LedgerPanel from "./LedgerPanel";
 import type { ChartRange } from "./PriceChart";
 import StatsRow from "./StatsRow";
 import TopBar from "./TopBar";
@@ -147,7 +148,7 @@ export default function Dashboard() {
               body: `${signal.name}\n${fmtPrice(signal.price, signal.currency)} · Sinyal gücü ${signal.strength}/100${
                 signal.headline ? `\n${signal.headline.title}` : ""
               }`,
-              tag: `${signal.key}-${signal.trigger}`,
+              tag: `${signal.symbol}-${signal.trigger}`,
               silent: true,
             },
           );
@@ -396,6 +397,8 @@ export default function Dashboard() {
           />
 
           <NewsFeed symbol={selectedQuote?.symbol ?? ""} items={newsMap[selected] ?? []} loading={newsLoading} />
+
+          <LedgerPanel ledger={market?.ledger ?? null} selected={selected} onSelect={setSelected} />
         </div>
 
         <aside className="col col--side">
