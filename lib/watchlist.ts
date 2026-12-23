@@ -2,10 +2,17 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
+export interface Position {
+  symbol: string;
+  shares: number;
+  cost: number;
+}
+
 type Listener = () => void;
 
 const CHANNEL = "nasdaq-radar:store";
 const WATCH_KEY = "nasdaq-radar:watchlist:v2";
+const PORT_KEY = "nasdaq-radar:portfolio:v2";
 
 function makeStore<T>(key: string, fallback: T) {
   let cache: T = fallback;
@@ -60,6 +67,7 @@ function makeStore<T>(key: string, fallback: T) {
 }
 
 const watchStore = makeStore<string[]>(WATCH_KEY, []);
+const positionStore = makeStore<Position[]>(PORT_KEY, []);
 
 export function useWatchlist() {
   const list = useSyncExternalStore(
@@ -77,4 +85,23 @@ export function useWatchlist() {
   }, []);
 
   return { list, toggle, has: (symbol: string) => list.includes(symbol) };
+}
+
+export function usePortfolio() {
+  const positions = useSyncExternalStore(
+    positionStore.subscribe,
+    positionStore.getSnapshot,
+    positionStore.getServerSnapshot,
+  );
+
+  const add = useCallback((position: Position) => {
+    const rest = positionStore.getSnapshot().filter((item) => item.symbol !== position.symbol);
+    positionStore.set([...rest, position].sort((a, b) => a.symbol.localeCompare(b.symbol)));
+  }, []);
+
+  const remove = useCallback((symbol: string) => {
+    positionStore.set(positionStore.getSnapshot().filter((item) => item.symbol !== symbol));
+  }, []);
+
+  return { positions, add, remove };
 }
