@@ -223,17 +223,18 @@ test("Eski anlık görüntüde exchange yoksa NASDAQ kabul edilir", async () => 
   assert.equal(loaded.snapshot.quotes[0].exchange, "NASDAQ");
 });
 
-test("Piyasa filtresi seçilen borsayı süzer, sayaçları ve toplamı döndürür", () => {
+test("Piyasa filtresi seçilen ülke piyasasını süzer, sayaçları ve toplamı döndürür", () => {
   const { buildSnapshotMarket } = require("../../.test-build/snapshot.js");
   const now = Date.now();
   globalThis.window = { localStorage: memoryStorage() };
   const snap = {
     fetchedAt: now,
     totalCount: 3,
+    marketCounts: { america: 2, turkey: 1 },
     quotes: [
-      { ...quote("NAS"), exchange: "NASDAQ" },
-      { ...quote("NYS"), exchange: "NYSE" },
-      { ...quote("AMX"), exchange: "AMEX" },
+      { ...quote("NAS"), exchange: "NASDAQ", market: "america", currency: "USD" },
+      { ...quote("NYS"), exchange: "NYSE", market: "america", currency: "USD" },
+      { ...quote("THY"), exchange: "BIST", market: "turkey", currency: "TRY" },
     ],
     news: {},
   };
@@ -244,49 +245,76 @@ test("Piyasa filtresi seçilen borsayı süzer, sayaçları ve toplamı döndür
   assert.equal(all.market.quotes.length, 3);
   assert.deepEqual(all.market.exchanges, [
     { code: "ALL", count: 3 },
-    { code: "NASDAQ", count: 1 },
-    { code: "NYSE", count: 1 },
-    { code: "AMEX", count: 1 },
+    { code: "america", count: 2 },
+    { code: "turkey", count: 1 },
   ]);
 
-  const nyse = buildSnapshotMarket(snap, 20, "day", "NYSE");
-  assert.equal(nyse.market.exchange, "NYSE");
-  assert.equal(nyse.market.totalScanned, 1);
-  assert.equal(nyse.market.quotes.length, 1);
-  assert.equal(nyse.market.quotes[0].symbol, "NYS");
-  assert.equal(nyse.market.quotes[0].exchange, "NYSE");
+  const turkey = buildSnapshotMarket(snap, 20, "day", "turkey");
+  assert.equal(turkey.market.exchange, "turkey");
+  assert.equal(turkey.market.totalScanned, 1);
+  assert.equal(turkey.market.quotes.length, 1);
+  assert.equal(turkey.market.quotes[0].symbol, "THY");
+  assert.equal(turkey.market.quotes[0].key, "BIST:THY");
+  assert.equal(turkey.market.quotes[0].currency, "TRY");
 });
 
-test("OTC ve CBOE de taranır; bilinmeyen borsa kodu da seçiciye eklenir", () => {
+test("Aynı kod farklı borsalarda ayrı kayıt olur; bilinmeyen piyasa da seçiciye eklenir", () => {
   const { buildSnapshotMarket } = require("../../.test-build/snapshot.js");
   const now = Date.now();
   globalThis.window = { localStorage: memoryStorage() };
   const snap = {
     fetchedAt: now,
-    totalCount: 5,
+    totalCount: 4,
+    marketCounts: { america: 2, turkey: 1 },
     quotes: [
-      { ...quote("NAS"), exchange: "NASDAQ" },
-      { ...quote("OTC1"), exchange: "OTC" },
-      { ...quote("OTC2"), exchange: "OTC" },
-      { ...quote("CBO"), exchange: "CBOE" },
-      { ...quote("BAT"), exchange: "BATS" },
+      { ...quote("ABC"), exchange: "NASDAQ", market: "america" },
+      { ...quote("ABC"), exchange: "BIST", market: "turkey" },
+      { ...quote("XYZ"), exchange: "BATS", market: "bilinmeyen" },
+      // Aynı borsa + kod ikinci kez gelirse tek kayıt tutulur.
+      { ...quote("ABC"), exchange: "NASDAQ", market: "america" },
     ],
     news: {},
   };
 
   const all = buildSnapshotMarket(snap, 20, "day", "ALL");
-  assert.equal(all.market.totalScanned, 5);
-  assert.equal(all.market.quotes.length, 5);
+  assert.equal(all.market.quotes.length, 3);
+  assert.deepEqual(
+    all.market.quotes.map((row) => row.key).sort(),
+    ["BATS:XYZ", "BIST:ABC", "NASDAQ:ABC"],
+  );
   assert.deepEqual(all.market.exchanges, [
-    { code: "ALL", count: 5 },
-    { code: "NASDAQ", count: 1 },
-    { code: "OTC", count: 2 },
-    { code: "CBOE", count: 1 },
-    { code: "BATS", count: 1 },
+    { code: "ALL", count: 4 },
+    { code: "america", count: 2 },
+    { code: "turkey", count: 1 },
+    { code: "bilinmeyen", count: 1 },
   ]);
 
-  const otc = buildSnapshotMarket(snap, 20, "day", "OTC");
-  assert.equal(otc.market.exchange, "OTC");
-  assert.equal(otc.market.totalScanned, 2);
-  assert.deepEqual(otc.market.quotes.map((row) => row.symbol), ["OTC1", "OTC2"]);
+  const turkey = buildSnapshotMarket(snap, 20, "day", "turkey");
+  assert.deepEqual(turkey.market.quotes.map((row) => row.key), ["BIST:ABC"]);
+});
+
+test("Haberler borsa:sembol anahtarıyla yalnızca doğru borsadaki sinyale bağlanır", () => {
+  const { buildSnapshotMarket } = require("../../.test-build/snapshot.js");
+  const now = Date.now();
+  globalThis.window = { localStorage: memoryStorage() };
+  const snap = {
+    fetchedAt: now,
+    totalCount: 2,
+    quotes: [
+      { ...quote("ABC"), exchange: "NASDAQ", market: "america", changePct: 25 },
+      { ...quote("ABC"), exchange: "BIST", market: "turkey", changePct: 25 },
+    ],
+    news: {
+      "NASDAQ:ABC": [
+        { title: "ABC shares jump on strong results", link: "https://example.com/abc", publisher: "Test", publishedAt: now },
+      ],
+    },
+  };
+
+  const all = buildSnapshotMarket(snap, 20, "day", "ALL");
+  const us = all.market.signals.find((signal) => signal.key === "NASDAQ:ABC");
+  const tr = all.market.signals.find((signal) => signal.key === "BIST:ABC");
+  assert.ok(us && tr, "iki sinyal de üretilmeli");
+  assert.equal(us.headline?.title, "ABC shares jump on strong results");
+  assert.equal(tr.headline, null);
 });
