@@ -1,5 +1,5 @@
 /* Borsa Sinyal Radarı — çevrimdışı destek */
-const CACHE = "nasdaq-radar-v6";
+const CACHE = "nasdaq-radar-v7";
 const SCOPE = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const SHELL = `${SCOPE}/`;
 const DATA = `${SCOPE}/data/market.json`;
