@@ -8,8 +8,19 @@ import {
   updateLedger,
 } from "../../scripts/ledger.mjs";
 
-function row(symbol, changePct, price = 10) {
-  return { key: `NASDAQ:${symbol}`, symbol, exchange: "NASDAQ", currency: "USD", market: "america", price, changePct };
+function row(symbol, changePct, price = 10, extra = {}) {
+  return {
+    key: `NASDAQ:${symbol}`,
+    symbol,
+    name: symbol,
+    exchange: "NASDAQ",
+    currency: "USD",
+    market: "america",
+    price,
+    changePct,
+    volume: 1_000_000,
+    ...extra,
+  };
 }
 
 const T0 = Date.parse("2026-12-23T15:00:00Z");
@@ -83,6 +94,58 @@ test("istatistik: ortalama, medyan ve isabet oranı", () => {
   assert.equal(summary.day.medianPct, 10);
   assert.equal(summary.day.hitRatePct, 66.7);
   assert.equal(summary.week.count, 0);
+});
+
+test("yüzde yüz üzeri hareket deftere girmez", () => {
+  const made = updateLedger(null, [row("AAA", 150, 10), row("BBB", 100, 10), row("CCC", 25, 10)], { now: T0 });
+  assert.deepEqual(made.ledger.entries.map((entry) => entry.symbol), ["BBB", "CCC"]);
+});
+
+test("ince piyasa ve tezgah üstü satırlar deftere girmez", () => {
+  const rows = [
+    row("THIN", 30, 10, { volume: 125 }),
+    row("NOSCAN", 30, 10, { volume: 0 }),
+    row("OTC1", 30, 10, { exchange: "OTC", key: "OTC:OTC1" }),
+    row("GOOD", 30, 10),
+  ];
+  const made = updateLedger(null, rows, { now: T0 });
+  assert.deepEqual(made.ledger.entries.map((entry) => entry.symbol), ["GOOD"]);
+});
+
+test("aynı şirketin ikinci borsa kaydı girmez, en yüksek cirolu liste tutulur", () => {
+  const rows = [
+    row("0GP7", 95, 2.03, { key: "LSE:0GP7", exchange: "LSE", name: "Medivir AB", volume: 30_284 }),
+    row("MVIR", 86.5, 1.99, { key: "OMXSTO:MVIR", exchange: "OMXSTO", name: "Medivir AB", volume: 25_892_424 }),
+  ];
+  const made = updateLedger(null, rows, { now: T0 });
+  assert.equal(made.ledger.entries.length, 1);
+  assert.equal(made.ledger.entries[0].key, "OMXSTO:MVIR");
+});
+
+test("defterde kalmış saçma kayıtlar sonraki turda temizlenir", () => {
+  const base = {
+    day: "2026-12-23",
+    firedAt: T0,
+    price: 10,
+    changePct: 25,
+    dayPct: null,
+    weekPct: null,
+    currency: "USD",
+    market: "america",
+  };
+  const stored = {
+    updatedAt: T0,
+    minChange: 20,
+    entries: [
+      { ...base, key: "LSE:0Q42", symbol: "0Q42", name: "Digital Network S.A", exchange: "LSE", changePct: 2522.94 },
+      { ...base, key: "OTC:UPZPF", symbol: "UPZPF", name: "Unipol Gruppo", exchange: "OTC", changePct: 30 },
+      { ...base, key: "LSE:0GP7", symbol: "0GP7", name: "Medivir AB", exchange: "LSE", changePct: 95 },
+      { ...base, key: "OMXSTO:MVIR", symbol: "MVIR", name: "Medivir AB", exchange: "OMXSTO", changePct: 86.5 },
+      { ...base, key: "NASDAQ:GOOD", symbol: "GOOD", name: "Good Corp", exchange: "NASDAQ", changePct: 22 },
+    ],
+  };
+  const made = updateLedger(stored, [], { now: T0 + 60_000 });
+  assert.deepEqual(made.ledger.entries.map((entry) => entry.key), ["LSE:0GP7", "NASDAQ:GOOD"]);
 });
 
 test("eski kayıtlar atılır, özet en yeni 60 kaydı gönderir", () => {
