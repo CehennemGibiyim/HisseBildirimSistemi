@@ -6,10 +6,15 @@
  */
 
 export const LEDGER_MIN_CHANGE = 20;
-/** %100 üzeri hareket deftere girmez: bölünme/birleşme ve veri hatası baskın gelir. */
+/** %100 ve üzeri hareket deftere girmez: fiyat iki katına çıkmışsa bölünme ya da hatalı fiyat olur. */
 export const LEDGER_MAX_CHANGE = 100;
 /** Tur hacmi bu sayının altındaki satır ince piyasa sayılır ve deftere girmez. */
 export const LEDGER_MIN_VOLUME = 1000;
+/**
+ * Kendi 10 günlük ortalamasına göre hacim: para biriminden bağımsız tek likidite ölçüsü.
+ * Değer 0 ya da yoksa ölçüm bilinmiyor sayılır ve satır elenmez.
+ */
+export const LEDGER_MIN_REL_VOLUME = 0.05;
 /** Tezgah üstü fiyatlar gerçek borsa kotasyonu değil; deftere girmez. */
 export const LEDGER_BLOCKED_EXCHANGES = ["OTC"];
 export const DAY_MS = 24 * 3_600_000;
@@ -54,9 +59,11 @@ export function companyId(entry) {
 export function ledgerEligible(row) {
   if (!(row.price > 0)) return false;
   if (!(row.changePct >= LEDGER_MIN_CHANGE)) return false;
-  if (!(row.changePct <= LEDGER_MAX_CHANGE)) return false;
+  if (!(row.changePct < LEDGER_MAX_CHANGE)) return false;
   if (LEDGER_BLOCKED_EXCHANGES.includes(String(row.exchange ?? "").toUpperCase())) return false;
   if (!(Number(row.volume) >= LEDGER_MIN_VOLUME)) return false;
+  const relVolume = Number(row.relVolume);
+  if (Number.isFinite(relVolume) && relVolume > 0 && relVolume < LEDGER_MIN_REL_VOLUME) return false;
   return true;
 }
 
@@ -68,7 +75,7 @@ function cleanEntries(entries) {
   const kept = [];
   const seen = new Set();
   for (const entry of [...entries].sort((a, b) => a.firedAt - b.firedAt)) {
-    if (!(entry.changePct <= LEDGER_MAX_CHANGE)) continue;
+    if (!(entry.changePct < LEDGER_MAX_CHANGE)) continue;
     if (LEDGER_BLOCKED_EXCHANGES.includes(String(entry.exchange ?? "").toUpperCase())) continue;
     const id = `${companyId(entry)}|${entry.day}`;
     if (seen.has(id)) continue;
