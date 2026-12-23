@@ -98,10 +98,18 @@ jobs:
             if [ -f "$DATA_DIR/market.json" ]; then
               cp "$DATA_DIR/market.json" "$GITHUB_WORKSPACE/public/data/prev.json"
             fi
+            # Sinyal isabet defteri turlar arasında veri dalında sürer.
+            if [ -f "$DATA_DIR/ledger.json" ]; then
+              cp "$DATA_DIR/ledger.json" "$GITHUB_WORKSPACE/public/data/ledger.json"
+            fi
 
             if (cd "$GITHUB_WORKSPACE" && node scripts/snapshot.mjs); then
               cp "$GITHUB_WORKSPACE/public/data/market.json" market.json
               git add market.json
+              if [ -f "$GITHUB_WORKSPACE/public/data/ledger.json" ]; then
+                cp "$GITHUB_WORKSPACE/public/data/ledger.json" ledger.json
+                git add ledger.json
+              fi
               if git diff --cached --quiet; then
                 echo "Tur $i: veri değişmedi, yayın atlandı"
               else

@@ -15,6 +15,7 @@ build/
 
 # uretilen dosyalar (is akisi uretir)
 public/data/prev.json
+public/data/ledger.json
 public/icons/
 
 # birim testi derleme ciktisi
