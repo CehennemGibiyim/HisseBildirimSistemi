@@ -96,9 +96,20 @@ test("istatistik: ortalama, medyan ve isabet oranı", () => {
   assert.equal(summary.week.count, 0);
 });
 
-test("yüzde yüz üzeri hareket deftere girmez", () => {
-  const made = updateLedger(null, [row("AAA", 150, 10), row("BBB", 100, 10), row("CCC", 25, 10)], { now: T0 });
-  assert.deepEqual(made.ledger.entries.map((entry) => entry.symbol), ["BBB", "CCC"]);
+test("yüzde yüz ve üzeri hareket deftere girmez, sınırın altı girer", () => {
+  const made = updateLedger(null, [row("AAA", 150, 10), row("BBB", 100, 10), row("CCC", 99.99, 10)], { now: T0 });
+  assert.deepEqual(made.ledger.entries.map((entry) => entry.symbol), ["CCC"]);
+});
+
+test("kendi ortalamasına göre hacmi çok düşük satır girmez", () => {
+  const rows = [
+    row("DRY", 30, 10, { relVolume: 0.04 }),
+    row("AVGOK", 30, 10, { relVolume: 1.2 }),
+    row("NODATA", 30, 10, { relVolume: 0 }),
+    row("NOFIELD", 30, 10),
+  ];
+  const made = updateLedger(null, rows, { now: T0 });
+  assert.deepEqual(made.ledger.entries.map((entry) => entry.symbol), ["AVGOK", "NODATA", "NOFIELD"]);
 });
 
 test("ince piyasa ve tezgah üstü satırlar deftere girmez", () => {
