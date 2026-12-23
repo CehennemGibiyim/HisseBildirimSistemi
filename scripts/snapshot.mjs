@@ -10,6 +10,7 @@
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { validateSnapshot } from "./validate-data.mjs";
+import { publicLedger, updateLedger } from "./ledger.mjs";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
@@ -97,6 +98,10 @@ const NEWS_LIMIT = 150;
 const STREAK_FLOOR = 10;
 
 const OUTPUT = resolve(process.cwd(), "public/data/market.json");
+/** Sinyal isabet defteri: iş akışı her turda veri dalından kopyalar. */
+const LEDGER_FILE = resolve(process.cwd(), "public/data/ledger.json");
+/** Bir turda fiyatı dışarıdan sorulacak en çok vadeli kayıt sayısı. */
+const LEDGER_TURN_LOOKUPS = 60;
 
 const NAME_SUFFIX =
   /\s+(Class\s+[A-Z]\s+)?(Common Stock|Ordinary Shares|Common Shares|Capital Stock|American Depositary Shares|Depositary Shares|Subordinate Voting Shares|Voting Shares|Registered Shares|Preferred Stock)\b.*$/i;
@@ -404,6 +409,53 @@ async function previousSnapshot() {
   }
 }
 
+/** Önceki sinyal isabet defteri (iş akışı her turda ledger.json olarak kopyalar). */
+async function previousLedger() {
+  try {
+    return JSON.parse(await readFile(LEDGER_FILE, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Vadeli defter kayıtlarının güncel fiyatını TradingView sembol uç noktasından sorar.
+ * Taranan liste ülke başına sınırlı olduğundan, listeden düşmüş hisseler buradan bulunur.
+ */
+async function resolvePrice(key) {
+  const url = `https://scanner.tradingview.com/symbol?symbol=${encodeURIComponent(key)}&fields=close`;
+  const res = await fetch(url, {
+    headers: {
+      "User-Agent": USER_AGENT,
+      Origin: "https://www.tradingview.com",
+      Referer: "https://www.tradingview.com/",
+    },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) return null;
+  const price = num((await res.json())?.close);
+  return price > 0 ? price : null;
+}
+
+async function resolvePrices(keys) {
+  const prices = new Map();
+  const list = keys.slice(0, LEDGER_TURN_LOOKUPS);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < list.length) {
+      const key = list[cursor++];
+      try {
+        const price = await resolvePrice(key);
+        if (price !== null) prices.set(key, price);
+      } catch (error) {
+        console.warn(`[defter] ${key}: ${error.message}`);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return prices;
+}
+
 async function main() {
   let scanResult = null;
   let lastError = null;
@@ -477,6 +529,15 @@ async function main() {
   }
 
   const fetchedAt = Date.now();
+
+  // Sinyal isabet defteri: eşiği aşan yeni sinyalleri kaydet, vadeleri gelenlerin getirisini ölç.
+  const storedLedger = await previousLedger();
+  let updated = updateLedger(storedLedger, scanResult.rows, { now: fetchedAt });
+  if (updated.pendingKeys.length) {
+    const prices = await resolvePrices(updated.pendingKeys);
+    if (prices.size) updated = updateLedger(updated.ledger, scanResult.rows, { now: fetchedAt, prices });
+  }
+
   const payload = {
     fetchedAt,
     lastSuccessAt: fetchedAt,
@@ -485,14 +546,16 @@ async function main() {
     marketCounts: scanResult.counts,
     quotes: scanResult.rows.map(({ key, ...row }) => row),
     news,
+    ledger: publicLedger(updated.ledger),
   };
 
   await mkdir(dirname(OUTPUT), { recursive: true });
   await writeFile(OUTPUT, `${JSON.stringify(payload)}\n`, "utf8");
+  await writeFile(LEDGER_FILE, JSON.stringify(updated.ledger), "utf8");
 
   console.log(
     `[snapshot] ${payload.quotes.length} hisse (${Object.keys(payload.marketCounts).length} piyasa), ` +
-      `${Object.keys(news).length} sembol haberi · ${new Date(payload.fetchedAt).toISOString()}`,
+      `${Object.keys(news).length} sembol haberi, defter ${updated.ledger.entries.length} kayıt · ${new Date(payload.fetchedAt).toISOString()}`,
   );
 }
 
