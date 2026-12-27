@@ -89,6 +89,7 @@ function ledgerOutcome(raw: unknown): LedgerOutcome {
     avgPct: num(source.avgPct),
     medianPct: num(source.medianPct),
     hitRatePct: num(source.hitRatePct),
+    missed: num(source.missed),
   };
 }
 
@@ -115,6 +116,8 @@ function normalizeLedger(raw: unknown): SignalLedger | null {
       changePct: num(entry.changePct),
       dayPct: typeof entry.dayPct === "number" && Number.isFinite(entry.dayPct) ? entry.dayPct : null,
       weekPct: typeof entry.weekPct === "number" && Number.isFinite(entry.weekPct) ? entry.weekPct : null,
+      dayMissed: entry.dayMissed === true,
+      weekMissed: entry.weekMissed === true,
     });
   }
   return {
