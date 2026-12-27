@@ -159,6 +159,40 @@ test("defterde kalmış saçma kayıtlar sonraki turda temizlenir", () => {
   assert.deepEqual(made.ledger.entries.map((entry) => entry.key), ["LSE:0GP7", "NASDAQ:GOOD"]);
 });
 
+test("fiyatı bulunamayan kayıt ölçülemedi olarak işaretlenir", () => {
+  const created = updateLedger(null, [row("AAA", 25, 10)], { now: T0 });
+
+  // Ek süre dolmadan hâlâ bekliyor sayılır ve fiyat yeniden sorulur.
+  const waiting = updateLedger(created.ledger, [], { now: T0 + DAY_MS + 60_000 });
+  assert.equal(waiting.ledger.entries[0].dayMissed, false);
+  assert.deepEqual(waiting.pendingKeys, ["NASDAQ:AAA"]);
+
+  // Vade + 12 saat sonra: ölçülemedi, bir daha sorulmaz, getiri uydurulmaz.
+  const missed = updateLedger(waiting.ledger, [], { now: T0 + DAY_MS + 12 * 3_600_000 });
+  assert.equal(missed.ledger.entries[0].dayMissed, true);
+  assert.equal(missed.ledger.entries[0].dayPct, null);
+  assert.deepEqual(missed.pendingKeys, []);
+
+  // Sonraki turda da işaret kalır.
+  const later = updateLedger(missed.ledger, [], { now: T0 + WEEK_MS + 12 * 3_600_000 });
+  assert.equal(later.ledger.entries[0].dayMissed, true);
+  assert.equal(later.ledger.entries[0].weekMissed, true);
+  assert.deepEqual(later.pendingKeys, []);
+});
+
+test("ölçülemeyen kayıt isabet oranına ve ortalamaya girmez, ayrı sayılır", () => {
+  const created = updateLedger(null, [row("AAA", 25, 10), row("BBB", 26, 10)], { now: T0 });
+  const measured = updateLedger(created.ledger, [row("BBB", 1, 13)], {
+    now: T0 + DAY_MS + 12 * 3_600_000,
+  });
+  const summary = publicLedger(measured.ledger);
+  assert.equal(summary.day.count, 1);
+  assert.equal(summary.day.avgPct, 30);
+  assert.equal(summary.day.hitRatePct, 100);
+  assert.equal(summary.day.missed, 1);
+  assert.equal(summary.week.missed, 0);
+});
+
 test("eski kayıtlar atılır, özet en yeni 60 kaydı gönderir", () => {
   const created = updateLedger(null, [row("AAA", 25, 10)], { now: T0 });
   const old = updateLedger(created.ledger, [], { now: T0 + KEEP_MS + 1 });
