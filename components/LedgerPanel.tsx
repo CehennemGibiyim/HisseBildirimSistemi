@@ -16,6 +16,12 @@ function fmtDay(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString("tr-TR", { day: "2-digit", month: "short" });
 }
 
+/** Ölçüm yoksa "ölçülemedi", henüz vadesi gelmediyse "bekliyor" yazılır. */
+function outcomeText(pct: number | null, missed: boolean): string {
+  if (pct !== null) return fmtPct(pct, 1);
+  return missed ? "ölçülemedi" : "bekliyor";
+}
+
 function OutcomeCard({ title, outcome }: { title: string; outcome: LedgerOutcome }) {
   const measured = outcome.count > 0;
   return (
@@ -27,7 +33,10 @@ function OutcomeCard({ title, outcome }: { title: string; outcome: LedgerOutcome
       <span className="ledger__card-foot">
         {measured
           ? `${outcome.count} ölçüm · isabet %${Math.round(outcome.hitRatePct)} · medyan ${fmtPct(outcome.medianPct, 1)}`
-          : "ölçüm bekleniyor"}
+          : outcome.missed > 0
+            ? `${outcome.missed} kayıt ölçülemedi`
+            : "ölçüm bekleniyor"}
+        {measured && outcome.missed > 0 ? ` · ${outcome.missed} ölçülemedi` : ""}
       </span>
     </div>
   );
@@ -85,13 +94,13 @@ export default function LedgerPanel({ ledger, selected, onSelect }: Props) {
                 <span className="ledger__cell">
                   <em>Sonraki gün</em>
                   <strong className={entry.dayPct === null ? "" : pctClass(entry.dayPct)}>
-                    {entry.dayPct === null ? "bekliyor" : fmtPct(entry.dayPct, 1)}
+                    {outcomeText(entry.dayPct, entry.dayMissed)}
                   </strong>
                 </span>
                 <span className="ledger__cell">
                   <em>Sonraki hafta</em>
                   <strong className={entry.weekPct === null ? "" : pctClass(entry.weekPct)}>
-                    {entry.weekPct === null ? "bekliyor" : fmtPct(entry.weekPct, 1)}
+                    {outcomeText(entry.weekPct, entry.weekMissed)}
                   </strong>
                 </span>
               </button>
@@ -100,7 +109,8 @@ export default function LedgerPanel({ ledger, selected, onSelect }: Props) {
 
           <p className="ledger__note">
             Getiriler sinyal anındaki fiyata göredir. Sonraki gün 24 saat, sonraki hafta 7 gün sonraki ilk tarama
-            fiyatıdır. Son 10 kayıt gösterilir; bir hisseye dokununca grafiği açılır.
+            fiyatıdır. Fiyatı bulunamayan kayıt "ölçülemedi" olur ve isabet oranına girmez. Son 10 kayıt gösterilir;
+            bir hisseye dokununca grafiği açılır.
           </p>
         </>
       )}
