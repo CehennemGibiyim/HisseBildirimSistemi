@@ -91,6 +91,8 @@ export interface LedgerOutcome {
   medianPct: number;
   /** Getirisi sıfırın üzerinde kalan sinyallerin yüzdesi. */
   hitRatePct: number;
+  /** Fiyatı bulunamadığı için ölçülemeyen sinyal sayısı; ortalamaya ve isabete girmez. */
+  missed: number;
 }
 
 export interface LedgerEntry {
@@ -109,6 +111,10 @@ export interface LedgerEntry {
   dayPct: number | null;
   /** Sonraki hafta getirisi (%); ölçüm bekliyorsa null. */
   weekPct: number | null;
+  /** Sonraki gün ölçümü yapılamadı (fiyat bulunamadı). */
+  dayMissed: boolean;
+  /** Sonraki hafta ölçümü yapılamadı (fiyat bulunamadı). */
+  weekMissed: boolean;
 }
 
 /** Sinyal isabet defteri: sunucuda tutulan sinyal kayıtlarının panel özeti. */
