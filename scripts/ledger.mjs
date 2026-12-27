@@ -21,6 +21,11 @@ export const DAY_MS = 24 * 3_600_000;
 export const WEEK_MS = 7 * DAY_MS;
 /** Kayıtlar en fazla 10 gün tutulur; haftalık ölçüm 7. günde tamamlanır. */
 export const KEEP_MS = 10 * DAY_MS;
+/**
+ * Vade geçtikten sonra fiyat bu süre boyunca bulunamazsa ölçüm "ölçülemedi" sayılır.
+ * Böylece kayıt sessizce silinmez ve isabet oranı yalnız ölçülen sinyallerden hesaplanır.
+ */
+export const MEASURE_GRACE_MS = 12 * 3_600_000;
 export const MAX_ENTRIES = 4000;
 /** Panele gönderilen son kayıt sayısı. */
 export const PUBLIC_ENTRIES = 60;
@@ -114,14 +119,18 @@ export function normalizeLedger(raw) {
       changePct: item.changePct,
       dayPct: numOrNull(item.dayPct),
       weekPct: numOrNull(item.weekPct),
+      dayMissed: item.dayMissed === true,
+      weekMissed: item.weekMissed === true,
     });
   }
   return { updatedAt: Number(raw.updatedAt) || 0, minChange: LEDGER_MIN_CHANGE, entries };
 }
 
-function outcomeStat(entries, pick) {
-  const values = entries.map(pick).filter((value) => typeof value === "number" && Number.isFinite(value));
-  if (!values.length) return { count: 0, avgPct: 0, medianPct: 0, hitRatePct: 0 };
+/** missed: fiyatı bulunamayan (ölçülemedi) kayıt sayısı. */
+function outcomeStat(entries, pctOf, missedOf) {
+  const values = entries.map(pctOf).filter((value) => typeof value === "number" && Number.isFinite(value));
+  const missed = entries.filter(missedOf).length;
+  if (!values.length) return { count: 0, avgPct: 0, medianPct: 0, hitRatePct: 0, missed };
   const sorted = [...values].sort((a, b) => a - b);
   const total = values.reduce((sum, value) => sum + value, 0);
   const mid = Math.floor(sorted.length / 2);
@@ -133,11 +142,16 @@ function outcomeStat(entries, pick) {
     avgPct: round(total / values.length, 2),
     medianPct: round(median, 2),
     hitRatePct: round((hits / values.length) * 100, 1),
+    missed,
   };
 }
 
 export function buildStats(entries) {
-  return { day: outcomeStat(entries, (entry) => entry.dayPct), week: outcomeStat(entries, (entry) => entry.weekPct) };
+  return {
+    // Ölçülemeyen kayıtlar ortalamaya ve isabet oranına girmez; ayrı sayılır.
+    day: outcomeStat(entries, (entry) => entry.dayPct, (entry) => entry.dayMissed === true),
+    week: outcomeStat(entries, (entry) => entry.weekPct, (entry) => entry.weekMissed === true),
+  };
 }
 
 /**
@@ -182,6 +196,8 @@ export function updateLedger(existingRaw, rows, { now, prices = new Map() } = {}
       changePct: round(row.changePct, 2),
       dayPct: null,
       weekPct: null,
+      dayMissed: false,
+      weekMissed: false,
     });
   }
 
@@ -193,16 +209,26 @@ export function updateLedger(existingRaw, rows, { now, prices = new Map() } = {}
   const pending = new Set();
   for (const entry of entries) {
     const age = now - entry.firedAt;
-    const dayDue = entry.dayPct === null && age >= DAY_MS;
-    const weekDue = entry.weekPct === null && age >= WEEK_MS;
+    const dayDue = entry.dayPct === null && !entry.dayMissed && age >= DAY_MS;
+    const weekDue = entry.weekPct === null && !entry.weekMissed && age >= WEEK_MS;
     if (!dayDue && !weekDue) continue;
     const price = rowPrices.get(entry.key) ?? prices.get(entry.key);
     if (Number.isFinite(price) && price > 0) {
       if (dayDue) entry.dayPct = changeOf(price, entry.price);
       if (weekDue) entry.weekPct = changeOf(price, entry.price);
-    } else {
-      pending.add(entry.key);
+      continue;
     }
+    // Fiyat yok: vade + ek süre geçtiyse ölçülemedi olarak işaretlenir, bir daha sorulmaz.
+    let waiting = false;
+    if (dayDue) {
+      if (age >= DAY_MS + MEASURE_GRACE_MS) entry.dayMissed = true;
+      else waiting = true;
+    }
+    if (weekDue) {
+      if (age >= WEEK_MS + MEASURE_GRACE_MS) entry.weekMissed = true;
+      else waiting = true;
+    }
+    if (waiting) pending.add(entry.key);
   }
 
   // 3) Eski kayıtları at, en yeni kaydı başta tut, sayıyı sınırla.
@@ -225,7 +251,7 @@ export function publicLedger(ledger) {
     total: entries.length,
     day: stats.day,
     week: stats.week,
-    entries: entries.slice(0, PUBLIC_ENTRIES).map(({ key, symbol, name, exchange, currency, market, day, firedAt, price, changePct, dayPct, weekPct }) => ({
+    entries: entries.slice(0, PUBLIC_ENTRIES).map(({ key, symbol, name, exchange, currency, market, day, firedAt, price, changePct, dayPct, weekPct, dayMissed, weekMissed }) => ({
       key,
       symbol,
       name,
@@ -238,6 +264,8 @@ export function publicLedger(ledger) {
       changePct,
       dayPct,
       weekPct,
+      dayMissed: dayMissed === true,
+      weekMissed: weekMissed === true,
     })),
   };
 }
